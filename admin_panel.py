@@ -46,6 +46,7 @@ class AdminPanel:
                 renewal_date DATE,
                 setup_fee_byn NUMERIC(12,2) NOT NULL DEFAULT 0,
                 monthly_fee_byn NUMERIC(12,2) NOT NULL DEFAULT 0,
+                monthly_message_limit INTEGER NOT NULL DEFAULT 0,
                 internal_note TEXT NOT NULL DEFAULT '',
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -93,6 +94,12 @@ class AdminPanel:
             """
             ALTER TABLE ai_assist_clients
             ADD COLUMN IF NOT EXISTS internal_note TEXT NOT NULL DEFAULT ''
+            """
+        )
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_clients
+            ADD COLUMN IF NOT EXISTS monthly_message_limit INTEGER NOT NULL DEFAULT 0
             """
         )
         # Idempotent migrations: existing leads remain intact and receive defaults.
@@ -158,7 +165,7 @@ class AdminPanel:
         rows = conn.execute(
             """
             SELECT client_id, name, subtitle, greeting, allowed_origins,
-                   theme_color, system_prompt
+                   theme_color, system_prompt, monthly_message_limit
             FROM ai_assist_clients
             WHERE active = TRUE
             """
@@ -178,6 +185,7 @@ class AdminPanel:
                 "allowed_origins": origins,
                 "theme_color": row[5],
                 "system_prompt": row[6],
+                "monthly_message_limit": int(row[7] or 0),
             }
         self.clients.clear()
         self.clients.update(refreshed)
@@ -333,13 +341,14 @@ class AdminPanel:
                         """
                         SELECT c.client_id, c.name,
                                COUNT(u.id) AS message_count,
-                               COUNT(DISTINCT u.session_id) AS conversation_count
+                               COUNT(DISTINCT u.session_id) AS conversation_count,
+                               c.monthly_message_limit
                         FROM ai_assist_clients c
                         LEFT JOIN ai_assist_usage_events u
                           ON u.client_id = c.client_id
                          AND u.created_at >= date_trunc('month', NOW())
                         WHERE c.active = TRUE
-                        GROUP BY c.client_id, c.name
+                        GROUP BY c.client_id, c.name, c.monthly_message_limit
                         ORDER BY COUNT(u.id) DESC, c.name ASC
                         """
                     ).fetchall()
@@ -351,6 +360,7 @@ class AdminPanel:
                         "name": row[1],
                         "messages": int(row[2] or 0),
                         "conversations": int(row[3] or 0),
+                        "monthly_message_limit": int(row[4] or 0),
                     } for row in rows],
                 })
             except Exception as exc:
@@ -366,7 +376,8 @@ class AdminPanel:
                         SELECT client_id, name, subtitle, greeting, allowed_origins,
                                theme_color, system_prompt, created_at, updated_at,
                                plan_code, account_status, connected_at, renewal_date,
-                               setup_fee_byn, monthly_fee_byn, internal_note
+                               setup_fee_byn, monthly_fee_byn, internal_note,
+                               monthly_message_limit
                         FROM ai_assist_clients
                         WHERE active = TRUE
                         ORDER BY created_at DESC, name ASC
@@ -395,6 +406,7 @@ class AdminPanel:
                         "setup_fee_byn": str(row[13] or 0),
                         "monthly_fee_byn": str(row[14] or 0),
                         "internal_note": row[15] or "",
+                        "monthly_message_limit": int(row[16] or 0),
                     })
                 handler.send_json(200, {"clients": clients})
             except Exception as exc:
@@ -576,6 +588,13 @@ class AdminPanel:
             connected_at_raw = str(data.get("connected_at", "")).strip()
             renewal_date_raw = str(data.get("renewal_date", "")).strip()
             internal_note = str(data.get("internal_note", "")).strip()[:1000]
+            try:
+                monthly_message_limit = int(data.get("monthly_message_limit", 0) or 0)
+                if monthly_message_limit < 0 or monthly_message_limit > 10000000:
+                    raise ValueError("Лимит должен быть от 0 до 10 000 000")
+            except (TypeError, ValueError):
+                handler.send_json(400, {"error": "Укажите целое число для месячного лимита от 0 до 10 000 000"})
+                return
 
             if plan_code not in ("demo", "start", "business", "custom"):
                 handler.send_json(400, {"error": "Некорректный тариф"})
@@ -660,8 +679,8 @@ class AdminPanel:
                             (client_id, name, subtitle, greeting, allowed_origins,
                              theme_color, system_prompt, plan_code, account_status,
                              connected_at, renewal_date, setup_fee_byn, monthly_fee_byn,
-                             internal_note, active, updated_at)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, TRUE, NOW())
+                             monthly_message_limit, internal_note, active, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, TRUE, NOW())
                         ON CONFLICT (client_id) DO UPDATE SET
                             name = EXCLUDED.name,
                             subtitle = EXCLUDED.subtitle,
@@ -675,6 +694,7 @@ class AdminPanel:
                             renewal_date = EXCLUDED.renewal_date,
                             setup_fee_byn = EXCLUDED.setup_fee_byn,
                             monthly_fee_byn = EXCLUDED.monthly_fee_byn,
+                            monthly_message_limit = EXCLUDED.monthly_message_limit,
                             internal_note = EXCLUDED.internal_note,
                             active = TRUE,
                             updated_at = NOW()
@@ -684,7 +704,7 @@ class AdminPanel:
                             json.dumps(origins, ensure_ascii=False),
                             theme_color, system_prompt, plan_code, account_status,
                             connected_at, renewal_date, setup_fee_byn, monthly_fee_byn,
-                            internal_note,
+                            monthly_message_limit, internal_note,
                         ),
                     )
                     self.refresh_cache(conn)
