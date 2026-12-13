@@ -265,10 +265,35 @@ class AdminPanel:
                         WHERE created_at >= NOW() - INTERVAL '30 days'
                         """
                     ).fetchone()[0]
+                    crm_totals = conn.execute(
+                        """
+                        SELECT
+                            COUNT(*) FILTER (
+                                WHERE active = TRUE AND account_status = 'active'
+                                  AND monthly_fee_byn > 0
+                            ),
+                            COALESCE(SUM(monthly_fee_byn) FILTER (
+                                WHERE active = TRUE AND account_status = 'active'
+                            ), 0),
+                            COALESCE(SUM(setup_fee_byn) FILTER (
+                                WHERE active = TRUE AND account_status IN ('trial', 'active')
+                            ), 0),
+                            COUNT(*) FILTER (
+                                WHERE active = TRUE AND account_status = 'active'
+                                  AND renewal_date >= CURRENT_DATE
+                                  AND renewal_date <= CURRENT_DATE + 30
+                            )
+                        FROM ai_assist_clients
+                        """
+                    ).fetchone()
                 handler.send_json(200, {
                     "clients": int(clients_count),
                     "leads": int(leads_count),
                     "leads_30_days": int(recent_count),
+                    "paying_clients": int(crm_totals[0] or 0),
+                    "monthly_recurring_byn": str(crm_totals[1] or 0),
+                    "setup_fees_byn": str(crm_totals[2] or 0),
+                    "renewals_30_days": int(crm_totals[3] or 0),
                 })
             except Exception as exc:
                 print("Admin stats failed:", repr(exc))
