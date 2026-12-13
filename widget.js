@@ -28,6 +28,9 @@
       #aaw-send { border:0; border-radius:8px; padding:0 13px; color:#fff; background:var(--aaw-color,#111827); font-weight:700; cursor:pointer; }
       #aaw-lead { display:none; flex-direction:column; gap:7px; padding:10px 12px; border-top:1px solid #e5e7eb; background:#f3f4f6; }
       #aaw-lead input { width:100%; border:1px solid #d1d5db; border-radius:7px; padding:9px; font-size:13px; }
+      #aaw-lead .aaw-hp { position:absolute!important; left:-10000px!important; width:1px!important; height:1px!important; opacity:0!important; pointer-events:none!important; }
+      #aaw-privacy-note { padding:6px 10px 9px; color:#667085; background:#fff; font-size:10px; line-height:1.4; text-align:center; }
+      #aaw-privacy-note a { color:#475467; text-decoration:underline; }
       #aaw-lead button { border:0; border-radius:7px; padding:9px; color:#fff; background:#059669; font-weight:700; cursor:pointer; }
       #aaw-status { min-height:15px; color:#047857; font-size:11px; }
       @media(max-width:480px) { #aaw-panel { right:10px; bottom:76px; width:calc(100vw - 20px); height:min(470px,calc(100vh - 100px)); } #aaw-launcher { right:12px; bottom:12px; } }
@@ -37,8 +40,9 @@
       <header id="aaw-header"><div><div id="aaw-title">AI-консультант</div><div id="aaw-subtitle">Ответим на ваши вопросы</div></div><button id="aaw-close" type="button" aria-label="Закрыть чат">×</button></header>
       <div id="aaw-messages"><div class="aaw-msg aaw-bot">Здравствуйте! Чем могу помочь?</div></div>
       <div id="aaw-tools"><button id="aaw-lead-toggle" type="button">Оставить заявку</button></div>
-      <form id="aaw-lead"><input id="aaw-name" autocomplete="name" maxlength="100" placeholder="Ваше имя" required><input id="aaw-phone" autocomplete="tel" maxlength="80" placeholder="Телефон или Telegram" required><button type="submit">Отправить заявку</button><div id="aaw-status" role="status"></div></form>
+      <form id="aaw-lead"><input id="aaw-website" class="aaw-hp" tabindex="-1" autocomplete="off" aria-hidden="true" placeholder="Оставьте это поле пустым"><input id="aaw-name" autocomplete="name" maxlength="100" placeholder="Ваше имя" required><input id="aaw-phone" autocomplete="tel" maxlength="80" placeholder="Телефон или Telegram" required><button type="submit">Отправить заявку</button><div id="aaw-status" role="status"></div></form>
       <div id="aaw-input-row"><input id="aaw-input" maxlength="1000" placeholder="Напишите вопрос..." aria-label="Ваш вопрос"><button id="aaw-send" type="button">➤</button></div>
+      <div id="aaw-privacy-note">Не отправляйте платёжные или другие чувствительные данные. <a href="${apiBase}/privacy" target="_blank" rel="noopener noreferrer">Политика конфиденциальности</a>.</div>
     </section>`;
   document.body.appendChild(root);
   const $ = id => root.querySelector('#' + id);
@@ -110,9 +114,21 @@
     if (!name || !phone) { status.textContent = 'Заполните оба поля.'; return; }
     status.textContent = 'Отправляем…';
     try {
-      await postJson('/api/lead', {client_id:clientId, name, phone});
-      status.textContent = 'Спасибо! Заявка отправлена.'; $('aaw-name').value = ''; $('aaw-phone').value = '';
-    } catch (error) { status.textContent = 'Не удалось отправить заявку. Попробуйте позже.'; console.error('AI-Assist lead error:', error); }
+      await postJson('/api/lead', {
+        client_id:clientId,
+        name,
+        phone,
+        website:$('aaw-website').value,
+        session_id:widgetSessionId
+      });
+      status.textContent = 'Спасибо! Заявка отправлена.';
+      $('aaw-name').value = ''; $('aaw-phone').value = ''; $('aaw-website').value = '';
+    } catch (error) {
+      status.textContent = error.status === 429
+        ? error.message
+        : 'Не удалось отправить заявку. Попробуйте позже.';
+      console.error('AI-Assist lead error:', error);
+    }
   });
 
   // Load per-company name, greeting and theme from the backend.
