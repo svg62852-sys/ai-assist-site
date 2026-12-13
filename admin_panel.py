@@ -49,6 +49,7 @@ class AdminPanel:
                 monthly_fee_byn NUMERIC(12,2) NOT NULL DEFAULT 0,
                 monthly_message_limit INTEGER NOT NULL DEFAULT 0,
                 telegram_chat_id VARCHAR(30) NOT NULL DEFAULT '',
+                privacy_url TEXT NOT NULL DEFAULT '',
                 internal_note TEXT NOT NULL DEFAULT '',
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -108,6 +109,12 @@ class AdminPanel:
             """
             ALTER TABLE ai_assist_clients
             ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(30) NOT NULL DEFAULT ''
+            """
+        )
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_clients
+            ADD COLUMN IF NOT EXISTS privacy_url TEXT NOT NULL DEFAULT ''
             """
         )
         # Idempotent migrations: existing leads remain intact and receive defaults.
@@ -173,7 +180,7 @@ class AdminPanel:
         rows = conn.execute(
             """
             SELECT client_id, name, subtitle, greeting, allowed_origins,
-                   theme_color, system_prompt, monthly_message_limit, telegram_chat_id
+                   theme_color, system_prompt, monthly_message_limit, telegram_chat_id, privacy_url
             FROM ai_assist_clients
             WHERE active = TRUE
             """
@@ -195,6 +202,7 @@ class AdminPanel:
                 "system_prompt": row[6],
                 "monthly_message_limit": int(row[7] or 0),
                 "telegram_chat_id": row[8] or "",
+                "privacy_url": row[9] or "",
             }
         self.clients.clear()
         self.clients.update(refreshed)
@@ -388,7 +396,7 @@ class AdminPanel:
                                theme_color, system_prompt, created_at, updated_at,
                                plan_code, account_status, connected_at, renewal_date,
                                setup_fee_byn, monthly_fee_byn, internal_note,
-                               monthly_message_limit, telegram_chat_id
+                               monthly_message_limit, telegram_chat_id, privacy_url
                         FROM ai_assist_clients
                         WHERE active = TRUE
                         ORDER BY created_at DESC, name ASC
@@ -419,6 +427,7 @@ class AdminPanel:
                         "internal_note": row[15] or "",
                         "monthly_message_limit": int(row[16] or 0),
                         "telegram_chat_id": row[17] or "",
+                        "privacy_url": row[18] or "",
                     })
                 handler.send_json(200, {"clients": clients})
             except Exception as exc:
@@ -601,9 +610,15 @@ class AdminPanel:
             renewal_date_raw = str(data.get("renewal_date", "")).strip()
             internal_note = str(data.get("internal_note", "")).strip()[:1000]
             telegram_chat_id = str(data.get("telegram_chat_id", "")).strip()[:30]
+            privacy_url = str(data.get("privacy_url", "")).strip()[:500]
             if telegram_chat_id and not TELEGRAM_CHAT_ID_RE.fullmatch(telegram_chat_id):
                 handler.send_json(400, {"error": "Telegram Chat ID должен быть числовым идентификатором"})
                 return
+            if privacy_url:
+                parsed_privacy_url = urlparse(privacy_url)
+                if parsed_privacy_url.scheme not in ("https", "http") or not parsed_privacy_url.netloc:
+                    handler.send_json(400, {"error": "Ссылка на политику должна начинаться с https:// или http://"})
+                    return
             try:
                 monthly_message_limit = int(data.get("monthly_message_limit", 0) or 0)
                 if monthly_message_limit < 0 or monthly_message_limit > 10000000:
@@ -695,8 +710,8 @@ class AdminPanel:
                             (client_id, name, subtitle, greeting, allowed_origins,
                              theme_color, system_prompt, plan_code, account_status,
                              connected_at, renewal_date, setup_fee_byn, monthly_fee_byn,
-                             monthly_message_limit, telegram_chat_id, internal_note, active, updated_at)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, TRUE, NOW())
+                             monthly_message_limit, telegram_chat_id, privacy_url, internal_note, active, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, TRUE, NOW())
                         ON CONFLICT (client_id) DO UPDATE SET
                             name = EXCLUDED.name,
                             subtitle = EXCLUDED.subtitle,
@@ -712,6 +727,7 @@ class AdminPanel:
                             monthly_fee_byn = EXCLUDED.monthly_fee_byn,
                             monthly_message_limit = EXCLUDED.monthly_message_limit,
                             telegram_chat_id = EXCLUDED.telegram_chat_id,
+                            privacy_url = EXCLUDED.privacy_url,
                             internal_note = EXCLUDED.internal_note,
                             active = TRUE,
                             updated_at = NOW()
@@ -721,7 +737,7 @@ class AdminPanel:
                             json.dumps(origins, ensure_ascii=False),
                             theme_color, system_prompt, plan_code, account_status,
                             connected_at, renewal_date, setup_fee_byn, monthly_fee_byn,
-                            monthly_message_limit, telegram_chat_id, internal_note,
+                            monthly_message_limit, telegram_chat_id, privacy_url, internal_note,
                         ),
                     )
                     self.refresh_cache(conn)
