@@ -30,6 +30,7 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
 LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/free").strip() or "openrouter/free"
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+ADMIN_TELEGRAM_CHAT_ID = os.getenv("ADMIN_TELEGRAM_CHAT_ID", "").strip()
 try:
     AI_TIMEOUT_SECONDS = max(5, min(60, int(os.getenv("AI_TIMEOUT_SECONDS", "25"))))
 except ValueError:
@@ -677,12 +678,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             telegram_notified = False
-            if config and config.get("telegram_chat_id") and TELEGRAM_BOT_TOKEN:
+            notification_chat_id = ""
+            if config:
+                notification_chat_id = str(config.get("telegram_chat_id") or "").strip()
+            if not notification_chat_id:
+                notification_chat_id = ADMIN_TELEGRAM_CHAT_ID
+            if notification_chat_id and TELEGRAM_BOT_TOKEN:
                 try:
                     telegram_notified = send_telegram_notification(
-                        str(config["telegram_chat_id"]), lead_id, company, name, contact, origin
+                        notification_chat_id, lead_id, company, name, contact, origin
                     )
                 except Exception as exc:
+                    # A persisted lead stays successful even if Telegram is temporarily down.
                     print("Telegram notification failed for lead", lead_id, ":", repr(exc))
 
             print(f"NEW LEAD SAVED: id={lead_id}, client_id={saved_client_id}, company={company}")
