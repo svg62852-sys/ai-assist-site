@@ -512,6 +512,7 @@ class Handler(BaseHTTPRequestHandler):
                     "subtitle": str(config.get("subtitle", "Ответим на ваши вопросы"))[:120],
                     "greeting": str(config.get("greeting", "Здравствуйте! Чем могу помочь?"))[:500],
                     "theme_color": str(config.get("theme_color", "#111827"))[:30],
+                    "privacy_url": str(config.get("privacy_url", ""))[:500],
                 },
                 allowed_origin=origin if origin else None,
             )
