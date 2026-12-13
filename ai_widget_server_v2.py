@@ -163,21 +163,56 @@ def save_lead(client_id: str, company: str, name: str, contact: str, origin: str
         return int(row[0])
 
 
-def save_usage_event(client_id: str, session_id: str, event_id: str) -> None:
-    """Store anonymous usage counters without saving chat text or visitor details."""
+def reserve_usage_event(client_id: str, session_id: str, event_id: str) -> tuple[bool, int, int]:
+    """Atomically reserve one monthly AI message slot without storing chat content."""
     if not TRACKING_ID_RE.fullmatch(session_id or ""):
-        return
+        session_id = "anon_" + secrets.token_hex(16)
     if not TRACKING_ID_RE.fullmatch(event_id or ""):
-        return
+        event_id = "event_" + secrets.token_hex(16)
+
     with db_connect() as conn:
+        # Serialize reservations for this company to prevent concurrent over-limit requests.
         conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtext(%s)::bigint)",
+            (client_id,),
+        )
+        client_row = conn.execute(
+            """
+            SELECT monthly_message_limit
+            FROM ai_assist_clients
+            WHERE client_id = %s AND active = TRUE
+            """,
+            (client_id,),
+        ).fetchone()
+        if not client_row:
+            return False, 0, 0
+
+        limit = max(0, int(client_row[0] or 0))
+        used_row = conn.execute(
+            """
+            SELECT COUNT(*)
+            FROM ai_assist_usage_events
+            WHERE client_id = %s
+              AND created_at >= date_trunc('month', NOW())
+            """,
+            (client_id,),
+        ).fetchone()
+        used = int(used_row[0] or 0)
+        if limit > 0 and used >= limit:
+            return False, used, limit
+
+        inserted = conn.execute(
             """
             INSERT INTO ai_assist_usage_events (client_id, event_id, session_id, event_type)
             VALUES (%s, %s, %s, 'chat_message')
             ON CONFLICT (event_id) DO NOTHING
+            RETURNING id
             """,
             (client_id, event_id, session_id),
-        )
+        ).fetchone()
+        if inserted:
+            used += 1
+        return True, used, limit
 
 
 def ask_openrouter(system_prompt: str, history: list) -> str:
@@ -378,14 +413,30 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(system_prompt, str) or not system_prompt.strip():
                     self.send_json(500, {"error": "Client prompt is not configured"}, origin)
                     return
-                reply = ask_openrouter(system_prompt, data.get("history", []))
                 session_id = str(data.get("session_id", "")).strip()
                 event_id = str(data.get("request_id", "")).strip()
                 try:
-                    save_usage_event(client_id, session_id, event_id)
+                    allowed, used, limit = reserve_usage_event(client_id, session_id, event_id)
                 except Exception as exc:
-                    # Analytics must never make an otherwise working chat fail.
-                    print("Usage tracking failed:", repr(exc))
+                    print("Usage limit check failed:", repr(exc))
+                    self.send_json(
+                        503,
+                        {"error": "Не удалось проверить лимит использования. Попробуйте позже."},
+                        allowed_origin=origin,
+                    )
+                    return
+                if not allowed:
+                    self.send_json(
+                        429,
+                        {
+                            "error": "Месячный лимит сообщений AI для этой компании исчерпан.",
+                            "used": used,
+                            "limit": limit,
+                        },
+                        allowed_origin=origin,
+                    )
+                    return
+                reply = ask_openrouter(system_prompt, data.get("history", []))
                 self.send_json(200, {"reply": reply}, allowed_origin=origin)
                 return
 
