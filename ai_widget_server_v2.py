@@ -160,6 +160,7 @@ def maybe_cleanup_expired_data() -> None:
         now = time.monotonic()
         if now - LAST_RETENTION_CLEANUP < 24 * 60 * 60:
             return
+        cleanup_succeeded = False
         try:
             with db_connect() as conn:
                 conn.execute(
@@ -171,11 +172,13 @@ def maybe_cleanup_expired_data() -> None:
                     (DATA_RETENTION_MONTHS,),
                 )
                 conn.execute("DELETE FROM ai_assist_admin_sessions WHERE expires_at <= NOW()")
+            cleanup_succeeded = True
             print(f"Data retention cleanup completed: {DATA_RETENTION_MONTHS} months.")
         except Exception as exc:
             print("Data retention cleanup failed:", repr(exc))
         finally:
-            LAST_RETENTION_CLEANUP = time.monotonic()
+            # Retry after one hour on DB failure; otherwise run once per day.
+            LAST_RETENTION_CLEANUP = time.monotonic() if cleanup_succeeded else time.monotonic() - (23 * 60 * 60)
 
 
 def init_database() -> bool:
