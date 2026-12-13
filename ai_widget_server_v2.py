@@ -3,9 +3,13 @@ Keeps the existing public landing page from ai_widget_server.py.
 """
 from __future__ import annotations
 
+import hashlib
+import html
 import json
 import os
 import re
+import secrets
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -24,11 +28,18 @@ WIDGET_FILE = BASE_DIR / "widget.js"
 CLIENTS_FILE = BASE_DIR / "clients.json"
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
-LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/free")
+LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/free").strip() or "openrouter/free"
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+try:
+    AI_TIMEOUT_SECONDS = max(5, min(60, int(os.getenv("AI_TIMEOUT_SECONDS", "25"))))
+except ValueError:
+    AI_TIMEOUT_SECONDS = 25
 PORT = int(os.getenv("PORT", "8000"))
 CLIENT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 TRACKING_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{12,64}$")
 MAX_BODY_BYTES = 20_000
+RATE_LIMIT_BUCKETS: dict[str, list[float]] = {}
+RATE_LIMIT_LOCK = threading.Lock()
 
 
 def load_clients() -> dict:
@@ -113,8 +124,15 @@ def ensure_database_schema(conn) -> None:
             event_id VARCHAR(64) NOT NULL UNIQUE,
             session_id VARCHAR(64) NOT NULL,
             event_type VARCHAR(30) NOT NULL DEFAULT 'chat_message',
+            status VARCHAR(20) NOT NULL DEFAULT 'completed',
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
+        """
+    )
+    conn.execute(
+        """
+        ALTER TABLE ai_assist_usage_events
+        ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'completed'
         """
     )
     conn.execute(
@@ -163,61 +181,149 @@ def save_lead(client_id: str, company: str, name: str, contact: str, origin: str
         return int(row[0])
 
 
-def reserve_usage_event(client_id: str, session_id: str, event_id: str) -> tuple[bool, int, int]:
-    """Atomically reserve one monthly AI message slot without storing chat content."""
+def reserve_usage_event(client_id: str, session_id: str, event_id: str) -> tuple[bool, int, int, str, str]:
+    """Reserve one monthly AI slot; failed provider calls are released afterwards."""
     if not TRACKING_ID_RE.fullmatch(session_id or ""):
         session_id = "anon_" + secrets.token_hex(16)
     if not TRACKING_ID_RE.fullmatch(event_id or ""):
         event_id = "event_" + secrets.token_hex(16)
 
     with db_connect() as conn:
-        # Serialize reservations for this company to prevent concurrent over-limit requests.
-        conn.execute(
-            "SELECT pg_advisory_xact_lock(hashtext(%s)::bigint)",
-            (client_id,),
-        )
+        # Serialize reservations per company so concurrent requests cannot exceed a limit.
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s)::bigint)", (client_id,))
         client_row = conn.execute(
-            """
-            SELECT monthly_message_limit
-            FROM ai_assist_clients
-            WHERE client_id = %s AND active = TRUE
-            """,
+            "SELECT monthly_message_limit FROM ai_assist_clients WHERE client_id = %s AND active = TRUE",
             (client_id,),
         ).fetchone()
         if not client_row:
-            return False, 0, 0
+            return False, 0, 0, event_id, "inactive"
 
         limit = max(0, int(client_row[0] or 0))
+        conn.execute(
+            """
+            UPDATE ai_assist_usage_events
+            SET status = 'failed'
+            WHERE client_id = %s AND status = 'processing'
+              AND created_at < NOW() - INTERVAL '5 minutes'
+            """,
+            (client_id,),
+        )
+
+        existing = conn.execute(
+            "SELECT status FROM ai_assist_usage_events WHERE event_id = %s",
+            (event_id,),
+        ).fetchone()
+        if existing:
+            used = conn.execute(
+                """
+                SELECT COUNT(*) FROM ai_assist_usage_events
+                WHERE client_id = %s
+                  AND created_at >= date_trunc('month', NOW())
+                  AND status IN ('processing', 'completed')
+                """,
+                (client_id,),
+            ).fetchone()[0]
+            return False, int(used or 0), limit, event_id, "duplicate"
+
         used_row = conn.execute(
             """
             SELECT COUNT(*)
             FROM ai_assist_usage_events
             WHERE client_id = %s
               AND created_at >= date_trunc('month', NOW())
+              AND status IN ('processing', 'completed')
             """,
             (client_id,),
         ).fetchone()
         used = int(used_row[0] or 0)
         if limit > 0 and used >= limit:
-            return False, used, limit
+            return False, used, limit, event_id, "limit"
 
         inserted = conn.execute(
             """
-            INSERT INTO ai_assist_usage_events (client_id, event_id, session_id, event_type)
-            VALUES (%s, %s, %s, 'chat_message')
+            INSERT INTO ai_assist_usage_events
+                (client_id, event_id, session_id, event_type, status)
+            VALUES (%s, %s, %s, 'chat_message', 'processing')
             ON CONFLICT (event_id) DO NOTHING
             RETURNING id
             """,
             (client_id, event_id, session_id),
         ).fetchone()
-        if inserted:
-            used += 1
-        return True, used, limit
+        if not inserted:
+            return False, used, limit, event_id, "duplicate"
+        return True, used + 1, limit, event_id, "reserved"
 
 
-def ask_openrouter(system_prompt: str, history: list) -> str:
+def finish_usage_event(event_id: str, successful: bool) -> None:
+    """Count only successful AI responses; failed provider calls do not consume quota."""
+    status = "completed" if successful else "failed"
+    with db_connect() as conn:
+        conn.execute(
+            """
+            UPDATE ai_assist_usage_events
+            SET status = %s
+            WHERE event_id = %s AND status = 'processing'
+            """,
+            (status, event_id),
+        )
+
+
+def rate_limit_allows(scope: str, identifier: str, max_requests: int, window_seconds: int) -> bool:
+    """Small in-memory rate limiter. Identifiers are hashed and never persisted."""
+    key = hashlib.sha256((scope + ":" + identifier).encode("utf-8")).hexdigest()
+    now = time.monotonic()
+    cutoff = now - window_seconds
+    with RATE_LIMIT_LOCK:
+        recent = [stamp for stamp in RATE_LIMIT_BUCKETS.get(key, []) if stamp > cutoff]
+        if len(recent) >= max_requests:
+            RATE_LIMIT_BUCKETS[key] = recent
+            return False
+        recent.append(now)
+        RATE_LIMIT_BUCKETS[key] = recent
+        if len(RATE_LIMIT_BUCKETS) > 8000:
+            for bucket_key in list(RATE_LIMIT_BUCKETS.keys()):
+                retained = [stamp for stamp in RATE_LIMIT_BUCKETS[bucket_key] if stamp > now - 600]
+                if retained:
+                    RATE_LIMIT_BUCKETS[bucket_key] = retained
+                else:
+                    RATE_LIMIT_BUCKETS.pop(bucket_key, None)
+        return True
+
+
+def send_telegram_notification(chat_id: str, lead_id: int, company: str, name: str, contact: str, origin: str | None) -> bool:
+    """Send a lead notification without allowing Telegram failures to break lead capture."""
+    if not TELEGRAM_BOT_TOKEN or not chat_id:
+        return False
+    message = (
+        "<b>Новая заявка AI-Assist</b>\n"
+        f"<b>Компания:</b> {html.escape(company[:150])}\n"
+        f"<b>Заявка:</b> #{lead_id}\n"
+        f"<b>Имя:</b> {html.escape(name[:100])}\n"
+        f"<b>Контакт:</b> {html.escape(contact[:100])}\n"
+        f"<b>Сайт:</b> {html.escape((origin or 'не указан')[:250])}"
+    )
+    payload = json.dumps({
+        "chat_id": chat_id,
+        "text": message,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=8) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    if not result.get("ok"):
+        raise RuntimeError("Telegram API did not confirm message delivery")
+    return True
+
+
+def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
     if not OPENROUTER_API_KEY:
-        return "AI-консультант временно не настроен. Пожалуйста, оставьте заявку."
+        return "AI-консультант временно не настроен. Пожалуйста, оставьте заявку.", False
 
     if not isinstance(history, list):
         history = []
@@ -238,6 +344,7 @@ def ask_openrouter(system_prompt: str, history: list) -> str:
             "messages": messages,
             "temperature": 0.3,
             "max_tokens": 800,
+            # Leave provider routing automatic so OpenRouter can retry healthy providers.
         }
     ).encode("utf-8")
 
@@ -254,23 +361,25 @@ def ask_openrouter(system_prompt: str, history: list) -> str:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with urllib.request.urlopen(request, timeout=AI_TIMEOUT_SECONDS) as response:
                 result = json.loads(response.read().decode("utf-8"))
             choices = result.get("choices") or []
             if choices:
                 answer = (choices[0].get("message", {}).get("content") or "").strip()
                 if answer:
-                    return answer[:5000]
+                    return answer[:5000], True
+            print("OpenRouter returned no usable choices")
         except urllib.error.HTTPError as exc:
             detail = exc.read(500).decode("utf-8", "replace")
             print(f"OpenRouter HTTP {exc.code}: {detail}")
             if exc.code in (401, 403):
-                return "Не удалось авторизоваться в AI-сервисе. Сообщите администратору."
+                return "Не удалось авторизоваться в AI-сервисе. Сообщите администратору.", False
         except Exception as exc:
             print("OpenRouter error:", repr(exc))
-        time.sleep(1)
+        if attempt == 0:
+            time.sleep(1)
 
-    return "Сейчас не получилось получить ответ. Попробуйте ещё раз или оставьте заявку."
+    return "Сейчас не получилось получить ответ. Попробуйте ещё раз или оставьте заявку.", False
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -326,6 +435,22 @@ class Handler(BaseHTTPRequestHandler):
 
         if parsed.path.startswith("/api/admin/"):
             ADMIN.handle_get(self, parsed)
+            return
+
+        if parsed.path in ("/privacy", "/privacy/"):
+            privacy_file = BASE_DIR / "privacy.html"
+            try:
+                body = privacy_file.read_bytes()
+            except OSError:
+                self.send_error(404, "Privacy page not found")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
             return
 
         if parsed.path == "/":
@@ -413,10 +538,19 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(system_prompt, str) or not system_prompt.strip():
                     self.send_json(500, {"error": "Client prompt is not configured"}, origin)
                     return
+
                 session_id = str(data.get("session_id", "")).strip()
+                visitor_key = session_id if TRACKING_ID_RE.fullmatch(session_id) else self.client_address[0]
+                if not rate_limit_allows("chat-session", f"{client_id}:{visitor_key}", 30, 60):
+                    self.send_json(429, {"error": "Слишком много сообщений за короткое время. Попробуйте через минуту."}, allowed_origin=origin)
+                    return
+                if not rate_limit_allows("chat-client", client_id, 300, 60):
+                    self.send_json(429, {"error": "У этого AI-консультанта сейчас высокая нагрузка. Попробуйте чуть позже."}, allowed_origin=origin)
+                    return
+
                 event_id = str(data.get("request_id", "")).strip()
                 try:
-                    allowed, used, limit = reserve_usage_event(client_id, session_id, event_id)
+                    allowed, used, limit, reserved_event_id, reason = reserve_usage_event(client_id, session_id, event_id)
                 except Exception as exc:
                     print("Usage limit check failed:", repr(exc))
                     self.send_json(
@@ -426,35 +560,53 @@ class Handler(BaseHTTPRequestHandler):
                     )
                     return
                 if not allowed:
-                    self.send_json(
-                        429,
-                        {
+                    if reason == "limit":
+                        self.send_json(429, {
                             "error": "Месячный лимит сообщений AI для этой компании исчерпан.",
                             "used": used,
                             "limit": limit,
-                        },
-                        allowed_origin=origin,
-                    )
+                        }, allowed_origin=origin)
+                    elif reason == "duplicate":
+                        self.send_json(409, {"error": "Этот запрос уже был обработан. Отправьте новое сообщение."}, allowed_origin=origin)
+                    else:
+                        self.send_json(403, {"error": "Компания не активна."}, allowed_origin=origin)
                     return
-                reply = ask_openrouter(system_prompt, data.get("history", []))
-                self.send_json(200, {"reply": reply}, allowed_origin=origin)
+
+                reply, ai_success = ask_openrouter(system_prompt, data.get("history", []))
+                try:
+                    finish_usage_event(reserved_event_id, ai_success)
+                except Exception as exc:
+                    print("Could not finalize usage event:", repr(exc))
+                if not ai_success:
+                    self.send_json(502, {"error": reply}, allowed_origin=origin)
+                    return
+                self.send_json(200, {"reply": reply, "used": used, "limit": limit}, allowed_origin=origin)
                 return
 
-            # Public demo on the AI-Assist homepage.
+            # Public homepage demo is separately rate-limited and is not stored in client analytics.
+            visitor_ip = self.client_address[0]
+            if not rate_limit_allows("public-demo", visitor_ip, 20, 60):
+                self.send_json(429, {"error": "Слишком много запросов. Попробуйте через минуту."})
+                return
             niche = data.get("niche", "studio")
             system_prompt = NICHE_PROMPTS.get(niche, NICHE_PROMPTS["studio"])
-            reply = ask_openrouter(system_prompt, data.get("history", []))
-            self.send_json(200, {"reply": reply})
+            reply, ai_success = ask_openrouter(system_prompt, data.get("history", []))
+            self.send_json(200 if ai_success else 502, {"reply": reply})
             return
 
         if self.path == "/api/lead":
             name = str(data.get("name", "")).strip()[:100]
             contact = str(data.get("phone", "")).strip()[:100]
             if not name or not contact:
-                self.send_json(400, {"error": "Name and contact are required"})
+                self.send_json(400, {"error": "Укажите имя и способ связи."}, allowed_origin=origin if origin else None)
+                return
+
+            if str(data.get("website", "")).strip():
+                self.send_json(200, {"status": "ok"})
                 return
 
             client_id = data.get("client_id")
+            config = None
             if client_id:
                 config = get_client(client_id)
                 if not config or not origin_allowed(origin, config):
@@ -463,19 +615,40 @@ class Handler(BaseHTTPRequestHandler):
                 saved_client_id = client_id
                 company = str(config.get("name", "Unknown company"))[:150]
             else:
-                # Leads from the public AI-Assist sales/demo site.
                 saved_client_id = "ai_assist_studio"
                 company = "AI-Assist Studio"
+
+            visitor_ip = self.client_address[0]
+            rate_key = f"{saved_client_id}:{visitor_ip}:{origin or 'direct'}"
+            if not rate_limit_allows("lead-visitor", rate_key, 5, 600):
+                self.send_json(429, {"error": "Слишком много заявок. Попробуйте позже."}, allowed_origin=origin if client_id else None)
+                return
+            if not rate_limit_allows("lead-company", saved_client_id, 60, 600):
+                self.send_json(429, {"error": "Форма временно перегружена. Попробуйте позже."}, allowed_origin=origin if client_id else None)
+                return
 
             try:
                 lead_id = save_lead(saved_client_id, company, name, contact, origin)
             except Exception as exc:
                 print("Could not save lead to PostgreSQL:", repr(exc))
-                self.send_json(503, {"error": "Lead storage is temporarily unavailable. Please retry later."}, origin if client_id else None)
+                self.send_json(503, {"error": "Не удалось сохранить заявку. Повторите попытку позже."}, allowed_origin=origin if client_id else None)
                 return
 
+            telegram_notified = False
+            if config and config.get("telegram_chat_id") and TELEGRAM_BOT_TOKEN:
+                try:
+                    telegram_notified = send_telegram_notification(
+                        str(config["telegram_chat_id"]), lead_id, company, name, contact, origin
+                    )
+                except Exception as exc:
+                    print("Telegram notification failed for lead", lead_id, ":", repr(exc))
+
             print(f"NEW LEAD SAVED: id={lead_id}, client_id={saved_client_id}, company={company}")
-            self.send_json(200, {"status": "ok", "lead_id": lead_id}, allowed_origin=origin if client_id else None)
+            self.send_json(
+                200,
+                {"status": "ok", "lead_id": lead_id, "telegram_notified": telegram_notified},
+                allowed_origin=origin if client_id else None,
+            )
             return
 
         self.send_error(404)
@@ -485,4 +658,9 @@ if __name__ == "__main__":
     init_database()
     print(f"AI-Assist server listening on 0.0.0.0:{PORT}")
     print(f"Loaded client IDs: {', '.join(CLIENTS.keys()) or '(none)'}")
+    print(f"LLM model: {LLM_MODEL}; API key configured: {bool(OPENROUTER_API_KEY)}")
+    if LLM_MODEL == "openrouter/free":
+        print("WARNING: openrouter/free is for development; set a paid production model in Render as LLM_MODEL.")
+    if not TELEGRAM_BOT_TOKEN:
+        print("INFO: Telegram notifications are disabled until TELEGRAM_BOT_TOKEN is configured.")
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
