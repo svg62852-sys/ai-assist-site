@@ -9,7 +9,8 @@ import json
 import os
 import re
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import urlparse
@@ -39,9 +40,59 @@ class AdminPanel:
                 theme_color VARCHAR(30) NOT NULL DEFAULT '#111827',
                 system_prompt TEXT NOT NULL,
                 active BOOLEAN NOT NULL DEFAULT TRUE,
+                plan_code VARCHAR(30) NOT NULL DEFAULT 'demo',
+                account_status VARCHAR(20) NOT NULL DEFAULT 'trial',
+                connected_at DATE NOT NULL DEFAULT CURRENT_DATE,
+                renewal_date DATE,
+                setup_fee_byn NUMERIC(12,2) NOT NULL DEFAULT 0,
+                monthly_fee_byn NUMERIC(12,2) NOT NULL DEFAULT 0,
+                internal_note TEXT NOT NULL DEFAULT '',
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
+            """
+        )
+        # Idempotent client CRM migrations; existing rows receive safe defaults.
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_clients
+            ADD COLUMN IF NOT EXISTS plan_code VARCHAR(30) NOT NULL DEFAULT 'demo'
+            """
+        )
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_clients
+            ADD COLUMN IF NOT EXISTS account_status VARCHAR(20) NOT NULL DEFAULT 'trial'
+            """
+        )
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_clients
+            ADD COLUMN IF NOT EXISTS connected_at DATE NOT NULL DEFAULT CURRENT_DATE
+            """
+        )
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_clients
+            ADD COLUMN IF NOT EXISTS renewal_date DATE
+            """
+        )
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_clients
+            ADD COLUMN IF NOT EXISTS setup_fee_byn NUMERIC(12,2) NOT NULL DEFAULT 0
+            """
+        )
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_clients
+            ADD COLUMN IF NOT EXISTS monthly_fee_byn NUMERIC(12,2) NOT NULL DEFAULT 0
+            """
+        )
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_clients
+            ADD COLUMN IF NOT EXISTS internal_note TEXT NOT NULL DEFAULT ''
             """
         )
         # Idempotent migrations: existing leads remain intact and receive defaults.
@@ -230,7 +281,9 @@ class AdminPanel:
                     rows = conn.execute(
                         """
                         SELECT client_id, name, subtitle, greeting, allowed_origins,
-                               theme_color, system_prompt, created_at, updated_at
+                               theme_color, system_prompt, created_at, updated_at,
+                               plan_code, account_status, connected_at, renewal_date,
+                               setup_fee_byn, monthly_fee_byn, internal_note
                         FROM ai_assist_clients
                         WHERE active = TRUE
                         ORDER BY created_at DESC, name ASC
@@ -252,6 +305,13 @@ class AdminPanel:
                         "system_prompt": row[6],
                         "created_at": row[7].isoformat() if row[7] else None,
                         "updated_at": row[8].isoformat() if row[8] else None,
+                        "plan_code": row[9] or "demo",
+                        "account_status": row[10] or "trial",
+                        "connected_at": row[11].isoformat() if row[11] else None,
+                        "renewal_date": row[12].isoformat() if row[12] else None,
+                        "setup_fee_byn": str(row[13] or 0),
+                        "monthly_fee_byn": str(row[14] or 0),
+                        "internal_note": row[15] or "",
                     })
                 handler.send_json(200, {"clients": clients})
             except Exception as exc:
@@ -428,6 +488,36 @@ class AdminPanel:
             system_prompt = str(data.get("system_prompt", "")).strip()[:12000]
             theme_color = str(data.get("theme_color", "#111827")).strip()
             requested_id = str(data.get("client_id", "")).strip()
+            plan_code = str(data.get("plan_code", "demo")).strip()
+            account_status = str(data.get("account_status", "trial")).strip()
+            connected_at_raw = str(data.get("connected_at", "")).strip()
+            renewal_date_raw = str(data.get("renewal_date", "")).strip()
+            internal_note = str(data.get("internal_note", "")).strip()[:1000]
+
+            if plan_code not in ("demo", "start", "business", "custom"):
+                handler.send_json(400, {"error": "Некорректный тариф"})
+                return
+            if account_status not in ("trial", "active", "paused", "closed"):
+                handler.send_json(400, {"error": "Некорректный статус клиента"})
+                return
+            try:
+                connected_at = date.fromisoformat(connected_at_raw) if connected_at_raw else date.today()
+                renewal_date = date.fromisoformat(renewal_date_raw) if renewal_date_raw else None
+                setup_fee_byn = Decimal(str(data.get("setup_fee_byn", "0") or "0")).quantize(Decimal("0.01"))
+                monthly_fee_byn = Decimal(str(data.get("monthly_fee_byn", "0") or "0")).quantize(Decimal("0.01"))
+                max_fee = Decimal("9999999.99")
+                if (
+                    not setup_fee_byn.is_finite()
+                    or not monthly_fee_byn.is_finite()
+                    or setup_fee_byn < 0
+                    or monthly_fee_byn < 0
+                    or setup_fee_byn > max_fee
+                    or monthly_fee_byn > max_fee
+                ):
+                    raise ValueError("Стоимость должна быть от 0 до 9 999 999,99 BYN")
+            except (ValueError, InvalidOperation):
+                handler.send_json(400, {"error": "Проверьте даты и стоимость в BYN"})
+                return
 
             raw_origins = data.get("allowed_origins", [])
             if not isinstance(raw_origins, list):
@@ -485,8 +575,10 @@ class AdminPanel:
                         """
                         INSERT INTO ai_assist_clients
                             (client_id, name, subtitle, greeting, allowed_origins,
-                             theme_color, system_prompt, active, updated_at)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE, NOW())
+                             theme_color, system_prompt, plan_code, account_status,
+                             connected_at, renewal_date, setup_fee_byn, monthly_fee_byn,
+                             internal_note, active, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, TRUE, NOW())
                         ON CONFLICT (client_id) DO UPDATE SET
                             name = EXCLUDED.name,
                             subtitle = EXCLUDED.subtitle,
@@ -494,13 +586,22 @@ class AdminPanel:
                             allowed_origins = EXCLUDED.allowed_origins,
                             theme_color = EXCLUDED.theme_color,
                             system_prompt = EXCLUDED.system_prompt,
+                            plan_code = EXCLUDED.plan_code,
+                            account_status = EXCLUDED.account_status,
+                            connected_at = EXCLUDED.connected_at,
+                            renewal_date = EXCLUDED.renewal_date,
+                            setup_fee_byn = EXCLUDED.setup_fee_byn,
+                            monthly_fee_byn = EXCLUDED.monthly_fee_byn,
+                            internal_note = EXCLUDED.internal_note,
                             active = TRUE,
                             updated_at = NOW()
                         """,
                         (
                             client_id, name, subtitle, greeting,
                             json.dumps(origins, ensure_ascii=False),
-                            theme_color, system_prompt,
+                            theme_color, system_prompt, plan_code, account_status,
+                            connected_at, renewal_date, setup_fee_byn, monthly_fee_byn,
+                            internal_note,
                         ),
                     )
                     self.refresh_cache(conn)
