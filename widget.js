@@ -43,6 +43,11 @@
   document.body.appendChild(root);
   const $ = id => root.querySelector('#' + id);
   const history = [];
+  function trackingId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    return 'aaw_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,14);
+  }
+  const widgetSessionId = trackingId();
   let busy = false;
 
   function addMessage(text, who) {
@@ -69,7 +74,12 @@
     const pending = addMessage('Печатает…', 'bot');
     busy = true; $('aaw-send').disabled = true;
     try {
-      const result = await postJson('/api/chat', {client_id:clientId, history:history.slice(-10)});
+      const result = await postJson('/api/chat', {
+        client_id:clientId,
+        history:history.slice(-10),
+        session_id:widgetSessionId,
+        request_id:trackingId()
+      });
       const answer = result.reply || 'Не удалось получить ответ. Попробуйте ещё раз.';
       pending.textContent = answer; history.push({role:'assistant', content:answer});
     } catch (error) {
