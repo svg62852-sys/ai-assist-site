@@ -27,6 +27,7 @@ OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
 LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/free")
 PORT = int(os.getenv("PORT", "8000"))
 CLIENT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+TRACKING_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{12,64}$")
 MAX_BODY_BYTES = 20_000
 
 
@@ -104,6 +105,24 @@ def ensure_database_schema(conn) -> None:
         ON ai_assist_leads (client_id, created_at DESC)
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS ai_assist_usage_events (
+            id BIGSERIAL PRIMARY KEY,
+            client_id VARCHAR(64) NOT NULL,
+            event_id VARCHAR(64) NOT NULL UNIQUE,
+            session_id VARCHAR(64) NOT NULL,
+            event_type VARCHAR(30) NOT NULL DEFAULT 'chat_message',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_ai_assist_usage_client_created
+        ON ai_assist_usage_events (client_id, created_at DESC)
+        """
+    )
     ADMIN.ensure_schema(conn)
 
 
@@ -142,6 +161,23 @@ def save_lead(client_id: str, company: str, name: str, contact: str, origin: str
         if not row:
             raise RuntimeError("Database did not return a lead ID")
         return int(row[0])
+
+
+def save_usage_event(client_id: str, session_id: str, event_id: str) -> None:
+    """Store anonymous usage counters without saving chat text or visitor details."""
+    if not TRACKING_ID_RE.fullmatch(session_id or ""):
+        return
+    if not TRACKING_ID_RE.fullmatch(event_id or ""):
+        return
+    with db_connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO ai_assist_usage_events (client_id, event_id, session_id, event_type)
+            VALUES (%s, %s, %s, 'chat_message')
+            ON CONFLICT (event_id) DO NOTHING
+            """,
+            (client_id, event_id, session_id),
+        )
 
 
 def ask_openrouter(system_prompt: str, history: list) -> str:
@@ -343,6 +379,13 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(500, {"error": "Client prompt is not configured"}, origin)
                     return
                 reply = ask_openrouter(system_prompt, data.get("history", []))
+                session_id = str(data.get("session_id", "")).strip()
+                event_id = str(data.get("request_id", "")).strip()
+                try:
+                    save_usage_event(client_id, session_id, event_id)
+                except Exception as exc:
+                    # Analytics must never make an otherwise working chat fail.
+                    print("Usage tracking failed:", repr(exc))
                 self.send_json(200, {"reply": reply}, allowed_origin=origin)
                 return
 
