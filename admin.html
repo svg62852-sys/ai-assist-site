@@ -291,7 +291,7 @@ function managedLeadTable(rows) {
       '<td><strong>' + esc(x.name) + '</strong><div>' + esc(x.contact) + '</div><div class="muted small">' + esc(x.source_origin || '') + '</div></td>' +
       '<td><select class="lead-status" data-lead-status aria-label="Статус заявки"><option value="new"' + (x.status === 'new' ? ' selected' : '') + '>Новая</option><option value="in_progress"' + (x.status === 'in_progress' ? ' selected' : '') + '>В работе</option><option value="done"' + (x.status === 'done' ? ' selected' : '') + '>Завершена</option></select></td>' +
       '<td><textarea class="lead-note" data-lead-note maxlength="1000" aria-label="Заметка менеджера" placeholder="Например: перезвонить после 17:00">' + esc(x.manager_note || '') + '</textarea></td>' +
-      '<td><button class="btn lead-save" data-save-lead="' + esc(x.id) + '">Сохранить</button></td>' +
+      '<td><div class="toolbar"><button class="btn lead-save" data-save-lead="' + esc(x.id) + '">Сохранить</button><button class="btn" data-delete-lead="' + esc(x.id) + '" style="color:#b42318">Удалить</button></div></td>' +
     '</tr>').join('') + '</tbody></table></div>';
 }
 async function loadLeads() {
@@ -419,6 +419,24 @@ $('export-leads').addEventListener('click', () => {
   window.location.href = '/api/admin/leads/export?' + params.toString();
 });
 $('leads-list').addEventListener('click', async event => {
+  const deleteButton = event.target.closest('[data-delete-lead]');
+  if (deleteButton) {
+    const leadId = Number(deleteButton.dataset.deleteLead);
+    if (!leadId || !window.confirm('Удалить заявку #' + leadId + '? Это действие нельзя отменить.')) return;
+    deleteButton.disabled = true;
+    deleteButton.textContent = 'Удаляем…';
+    try {
+      await api('/api/admin/leads/delete', {method:'POST', body:JSON.stringify({id:leadId})});
+      await loadDashboard();
+      await loadLeads();
+    } catch (error) {
+      deleteButton.disabled = false;
+      deleteButton.textContent = 'Удалить';
+      window.alert(error.message);
+    }
+    return;
+  }
+
   const button = event.target.closest('[data-save-lead]');
   if (!button) return;
   const row = button.closest('[data-lead-row]');
