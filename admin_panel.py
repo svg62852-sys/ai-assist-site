@@ -286,6 +286,18 @@ class AdminPanel:
                         FROM ai_assist_clients
                         """
                     ).fetchone()
+                    renewal_rows = conn.execute(
+                        """
+                        SELECT client_id, name, plan_code, renewal_date, monthly_fee_byn
+                        FROM ai_assist_clients
+                        WHERE active = TRUE
+                          AND account_status = 'active'
+                          AND renewal_date IS NOT NULL
+                          AND renewal_date <= CURRENT_DATE + 30
+                        ORDER BY renewal_date ASC, name ASC
+                        LIMIT 100
+                        """
+                    ).fetchall()
                 handler.send_json(200, {
                     "clients": int(clients_count),
                     "leads": int(leads_count),
@@ -294,6 +306,13 @@ class AdminPanel:
                     "monthly_recurring_byn": str(crm_totals[1] or 0),
                     "setup_fees_byn": str(crm_totals[2] or 0),
                     "renewals_30_days": int(crm_totals[3] or 0),
+                    "renewals": [{
+                        "client_id": row[0],
+                        "name": row[1],
+                        "plan_code": row[2] or "demo",
+                        "renewal_date": row[3].isoformat() if row[3] else None,
+                        "monthly_fee_byn": str(row[4] or 0),
+                    } for row in renewal_rows],
                 })
             except Exception as exc:
                 print("Admin stats failed:", repr(exc))
