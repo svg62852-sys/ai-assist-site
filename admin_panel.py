@@ -633,6 +633,9 @@ class AdminPanel:
             if account_status not in ("trial", "active", "paused", "closed"):
                 handler.send_json(400, {"error": "Некорректный статус клиента"})
                 return
+            if account_status == "active" and not privacy_url:
+                handler.send_json(400, {"error": "Для активного клиента укажите ссылку на политику конфиденциальности компании"})
+                return
             try:
                 connected_at = date.fromisoformat(connected_at_raw) if connected_at_raw else date.today()
                 renewal_date = date.fromisoformat(renewal_date_raw) if renewal_date_raw else None
