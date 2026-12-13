@@ -18,7 +18,7 @@
 .shell{min-height:100vh;display:grid;grid-template-columns:245px 1fr}.sidebar{background:#111827;color:white;padding:24px 16px;display:flex;flex-direction:column;gap:28px}.sidebar .brand{padding:0 9px}.sidebar .mark{background:white;color:#111827}
 .nav{display:grid;gap:6px}.nav button{border:0;text-align:left;border-radius:10px;padding:12px 13px;color:#cbd5e1;background:transparent}.nav button.active,.nav button:hover{background:#253247;color:white}.nav button span{margin-right:10px}.sidebar-foot{margin-top:auto;padding:8px 10px;color:#9ca3af;font-size:12px}
 .main{min-width:0;padding:30px clamp(16px,4vw,46px) 50px}.topbar{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:28px}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:11px;color:#667085;font-weight:800}.topbar h1{font-size:28px;margin:5px 0 0;letter-spacing:-.04em}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.stat,.panel,.client-card{background:white;border:1px solid #e4e7ec;border-radius:14px}.stat{padding:19px}.stat-label{font-size:13px;color:#667085}.stat-value{font-size:30px;font-weight:800;letter-spacing:-.04em;margin-top:7px}.panel{padding:19px;margin-top:17px;min-width:0}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:13px;margin-bottom:15px}.panel h2{font-size:17px;margin:0}.section-title{font-size:20px;margin:0 0 6px}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.client-card{padding:16px;min-width:0}.client-card h3{font-size:15px;margin:0;overflow-wrap:anywhere}.client-card p{font-size:12px;color:#667085;line-height:1.5;overflow-wrap:anywhere}.client-top{display:flex;align-items:center;gap:10px}.swatch{height:12px;width:12px;border-radius:50%;flex:none}.client-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:13px}.pill{display:inline-block;padding:4px 9px;border-radius:99px;background:#ecfdf3;color:#027a48;font-size:11px;font-weight:800}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.stat,.panel,.client-card{background:white;border:1px solid #e4e7ec;border-radius:14px}.stat{padding:19px}.stat-label{font-size:13px;color:#667085}.stat-value{font-size:30px;font-weight:800;letter-spacing:-.04em;margin-top:7px}.panel{padding:19px;margin-top:17px;min-width:0}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:13px;margin-bottom:15px}.panel h2{font-size:17px;margin:0}.section-title{font-size:20px;margin:0 0 6px}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.client-card{padding:16px;min-width:0}.client-card h3{font-size:15px;margin:0;overflow-wrap:anywhere}.client-card p{font-size:12px;color:#667085;line-height:1.5;overflow-wrap:anywhere}.client-top{display:flex;align-items:center;gap:10px}.swatch{height:12px;width:12px;border-radius:50%;flex:none}.client-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:13px}.pill{display:inline-block;padding:4px 9px;border-radius:99px;background:#ecfdf3;color:#027a48;font-size:11px;font-weight:800}.pill.overdue{background:#fef3f2;color:#b42318}.pill.soon{background:#fffaeb;color:#b54708}
 .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:620px}th,td{padding:12px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #eaecf0;font-size:13px}th{background:#fafafa;color:#667085;font-weight:700}td{overflow-wrap:anywhere}.empty{padding:27px;text-align:center;color:#667085;border:1px dashed #d0d5dd;border-radius:12px}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.field.full{grid-column:1/-1}.hint{font-size:12px;color:#667085;line-height:1.5}.form-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:17px}.snippet{background:#101828;color:#e6edf7;border-radius:10px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}.notice{padding:12px 14px;border-radius:10px;background:#eff8ff;color:#175cd3;font-size:13px;margin-bottom:14px}.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
 .toolbar input,.toolbar select{border:1px solid #d0d5dd;border-radius:9px;padding:10px 11px;background:white;color:#344054;min-height:40px}
@@ -67,6 +67,7 @@
         <div class="stat"><div class="stat-label">Разовая стоимость подключений</div><div id="stat-setup" class="stat-value">—</div><div class="hint">BYN · тестовые и активные клиенты</div></div>
         <div class="stat"><div class="stat-label">Продления в ближайшие 30 дней</div><div id="stat-renewals" class="stat-value">—</div></div>
       </div>
+      <div class="panel"><div class="panel-head"><h2>Продления клиентов</h2><span class="hint">Просроченные и в ближайшие 30 дней</span></div><div id="renewals-list"></div></div>
       <div class="panel"><div class="panel-head"><h2>Последние заявки</h2><button class="btn" data-go="leads">Все заявки</button></div><div id="recent-leads"></div></div>
       <div class="panel"><div class="panel-head"><h2>Компании</h2><button class="btn" data-go="clients">Все компании</button></div><div id="recent-clients" class="cards"></div></div>
     </section>
@@ -184,6 +185,23 @@ function leadTable(rows) {
     rows.map(x => '<tr><td>' + esc(date(x.created_at)) + '</td><td>' + esc(x.company) + '<div class="muted small">' + esc(x.client_id) + '</div></td><td>' + esc(x.name) + '</td><td>' + esc(x.contact) + '</td><td>' + esc(x.source_origin || '—') + '</td></tr>').join('') +
     '</tbody></table></div>';
 }
+function renewalTable(rows) {
+  if (!rows.length) return '<div class="empty">Нет активных клиентов с просроченным продлением или продлением в ближайшие 30 дней.</div>';
+  const planNames = {demo:'Демо',start:'Старт',business:'Бизнес',custom:'Индивидуальный'};
+  const now = new Date();
+  const today = [now.getFullYear(), String(now.getMonth()+1).padStart(2,'0'), String(now.getDate()).padStart(2,'0')].join('-');
+  const money = value => Number(value || 0).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' BYN';
+  return '<div class="table-wrap"><table><thead><tr><th>Компания</th><th>Тариф</th><th>Дата продления</th><th>Ежемесячно</th><th>Состояние</th><th></th></tr></thead><tbody>' +
+    rows.map(x => {
+      const overdue = x.renewal_date < today;
+      return '<tr><td><strong>' + esc(x.name) + '</strong><div class="muted small">' + esc(x.client_id) + '</div></td>' +
+        '<td>' + esc(planNames[x.plan_code] || 'Демо') + '</td>' +
+        '<td>' + esc(x.renewal_date || '—') + '</td>' +
+        '<td>' + esc(money(x.monthly_fee_byn)) + '</td>' +
+        '<td><span class="pill ' + (overdue ? 'overdue' : 'soon') + '">' + (overdue ? 'Просрочено' : 'Скоро') + '</span></td>' +
+        '<td><button class="btn" data-edit="' + esc(x.client_id) + '">Открыть</button></td></tr>';
+    }).join('') + '</tbody></table></div>';
+}
 function clientCards(rows, compact = false) {
   if (!rows.length) return '<div class="empty">Компаний пока нет. Добавь первую компанию.</div>';
   const planNames = {demo:'Демо',start:'Старт',business:'Бизнес',custom:'Индивидуальный'};
@@ -228,6 +246,7 @@ async function loadDashboard() {
   $('stat-monthly').textContent = money(stats.monthly_recurring_byn);
   $('stat-setup').textContent = money(stats.setup_fees_byn);
   $('stat-renewals').textContent = stats.renewals_30_days ?? 0;
+  $('renewals-list').innerHTML = renewalTable(stats.renewals || []);
   $('recent-leads').innerHTML = leadTable(leadData.leads || []);
   $('recent-clients').innerHTML = clientCards(clients.slice(0,4), true);
   renderClients();
