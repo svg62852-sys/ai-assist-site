@@ -67,6 +67,11 @@
         <div class="stat"><div class="stat-label">Разовая стоимость подключений</div><div id="stat-setup" class="stat-value">—</div><div class="hint">BYN · тестовые и активные клиенты</div></div>
         <div class="stat"><div class="stat-label">Продления в ближайшие 30 дней</div><div id="stat-renewals" class="stat-value">—</div></div>
       </div>
+      <div class="grid" style="margin-top:14px">
+        <div class="stat"><div class="stat-label">Запросы к AI за месяц</div><div id="usage-messages" class="stat-value">—</div></div>
+        <div class="stat"><div class="stat-label">Диалоги за месяц</div><div id="usage-conversations" class="stat-value">—</div></div>
+      </div>
+      <div class="panel"><div class="panel-head"><h2>Использование по компаниям</h2><span class="hint">Текущий календарный месяц</span></div><div id="usage-list"></div></div>
       <div class="panel"><div class="panel-head"><h2>Продления клиентов</h2><span class="hint">Просроченные и в ближайшие 30 дней</span></div><div id="renewals-list"></div></div>
       <div class="panel"><div class="panel-head"><h2>Последние заявки</h2><button class="btn" data-go="leads">Все заявки</button></div><div id="recent-leads"></div></div>
       <div class="panel"><div class="panel-head"><h2>Компании</h2><button class="btn" data-go="clients">Все компании</button></div><div id="recent-clients" class="cards"></div></div>
@@ -185,6 +190,15 @@ function leadTable(rows) {
     rows.map(x => '<tr><td>' + esc(date(x.created_at)) + '</td><td>' + esc(x.company) + '<div class="muted small">' + esc(x.client_id) + '</div></td><td>' + esc(x.name) + '</td><td>' + esc(x.contact) + '</td><td>' + esc(x.source_origin || '—') + '</td></tr>').join('') +
     '</tbody></table></div>';
 }
+function usageTable(rows) {
+  if (!rows.length) return '<div class="empty">Пока нет активных компаний для отображения.</div>';
+  return '<div class="table-wrap"><table><thead><tr><th>Компания</th><th>ID</th><th>Диалоги</th><th>Запросы к AI</th></tr></thead><tbody>' +
+    rows.map(x => '<tr><td><strong>' + esc(x.name) + '</strong></td>' +
+      '<td>' + esc(x.client_id) + '</td>' +
+      '<td>' + esc(x.conversations) + '</td>' +
+      '<td>' + esc(x.messages) + '</td></tr>').join('') +
+    '</tbody></table></div>';
+}
 function renewalTable(rows) {
   if (!rows.length) return '<div class="empty">Нет активных клиентов с просроченным продлением или продлением в ближайшие 30 дней.</div>';
   const planNames = {demo:'Демо',start:'Старт',business:'Бизнес',custom:'Индивидуальный'};
@@ -234,8 +248,9 @@ function updateLeadFilter() {
   select.value = previous;
 }
 async function loadDashboard() {
-  const [stats, companyData, leadData] = await Promise.all([
-    api('/api/admin/stats'), api('/api/admin/clients'), api('/api/admin/leads?limit=8')
+  const [stats, companyData, leadData, usageData] = await Promise.all([
+    api('/api/admin/stats'), api('/api/admin/clients'), api('/api/admin/leads?limit=8'),
+    api('/api/admin/usage')
   ]);
   clients = companyData.clients || [];
   $('stat-clients').textContent = stats.clients ?? 0;
@@ -246,6 +261,9 @@ async function loadDashboard() {
   $('stat-monthly').textContent = money(stats.monthly_recurring_byn);
   $('stat-setup').textContent = money(stats.setup_fees_byn);
   $('stat-renewals').textContent = stats.renewals_30_days ?? 0;
+  $('usage-messages').textContent = usageData.messages ?? 0;
+  $('usage-conversations').textContent = usageData.conversations ?? 0;
+  $('usage-list').innerHTML = usageTable(usageData.clients || []);
   $('renewals-list').innerHTML = renewalTable(stats.renewals || []);
   $('recent-leads').innerHTML = leadTable(leadData.leads || []);
   $('recent-clients').innerHTML = clientCards(clients.slice(0,4), true);
