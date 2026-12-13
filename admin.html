@@ -110,6 +110,7 @@
             <div class="field"><label for="client-renewal-date">Дата следующего продления</label><input id="client-renewal-date" type="date"><div class="hint">Можно оставить пустой, если продление не применяется.</div></div>
             <div class="field"><label for="client-setup-fee">Разовая стоимость подключения, BYN</label><input id="client-setup-fee" type="number" min="0" max="9999999.99" step="0.01" value="0"></div>
             <div class="field"><label for="client-monthly-fee">Ежемесячная стоимость, BYN</label><input id="client-monthly-fee" type="number" min="0" max="9999999.99" step="0.01" value="0"></div>
+            <div class="field"><label for="client-monthly-limit">Лимит AI-сообщений в месяц</label><input id="client-monthly-limit" type="number" min="0" max="10000000" step="1" value="0"><div class="hint">0 — без ограничений. При достижении лимита новые запросы к AI блокируются до следующего месяца.</div></div>
             <div class="field full"><label for="client-internal-note">Внутренняя заметка по клиенту</label><textarea id="client-internal-note" maxlength="1000" placeholder="Например: предпочитает связь в Telegram, согласовать обновление прайса."></textarea></div>
             <div class="field full"><label for="client-prompt">Инструкция AI-консультанту *</label><textarea id="client-prompt" class="prompt" maxlength="12000" required placeholder="Кто ты, информация о компании, услуги, точные цены, график работы и правила ответов."></textarea><div class="hint">Указывай проверенные данные. Не добавляй пароли, ключи API или другую секретную информацию.</div></div>
           </div>
@@ -192,11 +193,16 @@ function leadTable(rows) {
 }
 function usageTable(rows) {
   if (!rows.length) return '<div class="empty">Пока нет активных компаний для отображения.</div>';
-  return '<div class="table-wrap"><table><thead><tr><th>Компания</th><th>ID</th><th>Диалоги</th><th>Запросы к AI</th></tr></thead><tbody>' +
-    rows.map(x => '<tr><td><strong>' + esc(x.name) + '</strong></td>' +
+  return '<div class="table-wrap"><table><thead><tr><th>Компания</th><th>ID</th><th>Диалоги</th><th>Запросы к AI</th><th>Использование лимита</th></tr></thead><tbody>' +
+    rows.map(x => {
+      const limit = Number(x.monthly_message_limit || 0);
+      const usage = limit > 0 ? esc(x.messages) + ' / ' + esc(limit) : 'Без ограничений';
+      return '<tr><td><strong>' + esc(x.name) + '</strong></td>' +
       '<td>' + esc(x.client_id) + '</td>' +
       '<td>' + esc(x.conversations) + '</td>' +
-      '<td>' + esc(x.messages) + '</td></tr>').join('') +
+      '<td>' + esc(x.messages) + '</td>' +
+      '<td>' + usage + '</td></tr>';
+    }).join('') +
     '</tbody></table></div>';
 }
 function renewalTable(rows) {
@@ -234,6 +240,7 @@ function clientCards(rows, compact = false) {
       ' · <strong>Продление:</strong> ' + esc(c.renewal_date || 'не указано') + '</p>' +
       '<p><strong>Подключение:</strong> ' + esc(money(setup)) +
       ' · <strong>В месяц:</strong> ' + esc(money(monthly)) + '</p>' +
+      '<p><strong>Лимит AI:</strong> ' + (Number(c.monthly_message_limit || 0) > 0 ? esc(c.monthly_message_limit) + ' сообщений/мес.' : 'без ограничений') + '</p>' +
       '<div class="client-actions"><span class="pill">' + (c.allowed_origins || []).length + ' доменов</span><button class="btn" data-edit="' + esc(c.client_id) + '">' + (compact ? 'Настроить' : 'Редактировать') + '</button></div>' +
     '</article>';
   }).join('');
@@ -316,6 +323,7 @@ function editClient(client) {
   $('client-renewal-date').value = client?.renewal_date || '';
   $('client-setup-fee').value = client?.setup_fee_byn ?? '0';
   $('client-monthly-fee').value = client?.monthly_fee_byn ?? '0';
+  $('client-monthly-limit').value = client?.monthly_message_limit ?? '0';
   $('client-internal-note').value = client?.internal_note || '';
   $('save-message').textContent = '';
   $('save-message').className = 'error';
@@ -366,6 +374,7 @@ $('client-form').addEventListener('submit', async event => {
     renewal_date:$('client-renewal-date').value,
     setup_fee_byn:$('client-setup-fee').value,
     monthly_fee_byn:$('client-monthly-fee').value,
+    monthly_message_limit:$('client-monthly-limit').value,
     internal_note:$('client-internal-note').value.trim()
   };
   try {
