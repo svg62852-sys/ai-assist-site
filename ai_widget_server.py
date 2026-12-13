@@ -13,7 +13,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # --- НАСТРОЙКИ (вставьте ваш ключ OpenRouter вместо текста в кавычках) ---
-OPENROUTER_API_KEY = os.getenv(OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
 LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/free")
 PORT = int(os.getenv("PORT", "8000"))
 
