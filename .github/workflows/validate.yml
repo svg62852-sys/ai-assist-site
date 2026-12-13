@@ -1,0 +1,52 @@
+name: Validate AI-Assist
+
+on:
+  push:
+    branches: [admin-panel]
+  pull_request:
+    branches: [admin-panel]
+
+jobs:
+  syntax-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check Python syntax
+        run: python -m py_compile ai_widget_server.py ai_widget_server_v2.py admin_panel.py
+
+      - name: Extract inline JavaScript for syntax checks
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          import ai_widget_server
+
+          landing_scripts = re.findall(r"<script>(.*?)</script>", ai_widget_server.HTML_PAGE, re.S)
+          if not landing_scripts:
+              raise SystemExit("No inline JavaScript found in the landing page")
+          Path("/tmp/landing.js").write_text("\n".join(landing_scripts), encoding="utf-8")
+
+          admin_html = Path("admin.html").read_text(encoding="utf-8")
+          admin_scripts = re.findall(r"<script>(.*?)</script>", admin_html, re.S)
+          if not admin_scripts:
+              raise SystemExit("No inline JavaScript found in admin.html")
+          Path("/tmp/admin.js").write_text("\n".join(admin_scripts), encoding="utf-8")
+          PY
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check widget.js
+          node --check /tmp/landing.js
+          node --check /tmp/admin.js
