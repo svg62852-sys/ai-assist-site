@@ -42,7 +42,7 @@
       <div id="aaw-tools"><button id="aaw-lead-toggle" type="button">Оставить заявку</button></div>
       <form id="aaw-lead"><input id="aaw-website" class="aaw-hp" tabindex="-1" autocomplete="off" aria-hidden="true" placeholder="Оставьте это поле пустым"><input id="aaw-name" autocomplete="name" maxlength="100" placeholder="Ваше имя" required><input id="aaw-phone" autocomplete="tel" maxlength="80" placeholder="Телефон или Telegram" required><button type="submit">Отправить заявку</button><div id="aaw-status" role="status"></div></form>
       <div id="aaw-input-row"><input id="aaw-input" maxlength="1000" placeholder="Напишите вопрос..." aria-label="Ваш вопрос"><button id="aaw-send" type="button">➤</button></div>
-      <div id="aaw-privacy-note">Не отправляйте платёжные или другие чувствительные данные. <a href="${apiBase}/privacy" target="_blank" rel="noopener noreferrer">Политика конфиденциальности</a>.</div>
+      <div id="aaw-privacy-note">Не отправляйте платёжные или другие чувствительные данные. <a id="aaw-privacy-link" href="${apiBase}/privacy" target="_blank" rel="noopener noreferrer">Политика конфиденциальности</a>.</div>
     </section>`;
   document.body.appendChild(root);
   const $ = id => root.querySelector('#' + id);
@@ -139,6 +139,7 @@
       if (config.name) $('aaw-title').textContent = config.name;
       if (config.subtitle) $('aaw-subtitle').textContent = config.subtitle;
       if (config.greeting) $('aaw-messages').firstElementChild.textContent = config.greeting;
+      if (config.privacy_url) $('aaw-privacy-link').href = config.privacy_url;
     })
     .catch(error => console.error('AI-Assist config error:', error));
 })();
