@@ -1,8 +1,10 @@
 """Authenticated AI-Assist administration panel backed by PostgreSQL."""
 from __future__ import annotations
 
+import csv
 import hashlib
 import hmac
+import io
 import json
 import os
 import re
@@ -40,6 +42,25 @@ class AdminPanel:
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
+            """
+        )
+        # Idempotent migrations: existing leads remain intact and receive defaults.
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_leads
+            ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'new'
+            """
+        )
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_leads
+            ADD COLUMN IF NOT EXISTS manager_note TEXT NOT NULL DEFAULT ''
+            """
+        )
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_leads
+            ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             """
         )
         conn.execute(
@@ -238,38 +259,80 @@ class AdminPanel:
                 handler.send_json(503, {"error": "Не удалось загрузить компании"})
             return
 
-        if path == "/api/admin/leads":
+        if path in ("/api/admin/leads", "/api/admin/leads/export"):
             try:
                 from urllib.parse import parse_qs
                 params = parse_qs(parsed.query)
                 client_id = (params.get("client_id") or [""])[0].strip()
+                status = (params.get("status") or [""])[0].strip()
+                search = (params.get("q") or [""])[0].strip()[:120]
                 try:
                     limit = int((params.get("limit") or ["100"])[0])
                 except ValueError:
                     limit = 100
                 limit = max(1, min(limit, 200))
+
+                if status and status not in ("new", "in_progress", "done"):
+                    handler.send_json(400, {"error": "Некорректный статус заявки"})
+                    return
+
+                conditions = []
+                values = []
+                if client_id:
+                    conditions.append("client_id = %s")
+                    values.append(client_id)
+                if status:
+                    conditions.append("status = %s")
+                    values.append(status)
+                if search:
+                    conditions.append(
+                        "(company ILIKE %s OR name ILIKE %s OR contact ILIKE %s OR client_id ILIKE %s)"
+                    )
+                    pattern = "%" + search + "%"
+                    values.extend([pattern, pattern, pattern, pattern])
+                where_sql = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+
                 with self.db_connect() as conn:
-                    if client_id:
-                        rows = conn.execute(
-                            """
-                            SELECT id, created_at, client_id, company, name, contact, source_origin
-                            FROM ai_assist_leads
-                            WHERE client_id = %s
-                            ORDER BY created_at DESC
-                            LIMIT %s
-                            """,
-                            (client_id, limit),
-                        ).fetchall()
-                    else:
-                        rows = conn.execute(
-                            """
-                            SELECT id, created_at, client_id, company, name, contact, source_origin
-                            FROM ai_assist_leads
-                            ORDER BY created_at DESC
-                            LIMIT %s
-                            """,
-                            (limit,),
-                        ).fetchall()
+                    rows = conn.execute(
+                        """
+                        SELECT id, created_at, client_id, company, name, contact,
+                               source_origin, status, manager_note
+                        FROM ai_assist_leads
+                        """
+                        + where_sql
+                        + " ORDER BY created_at DESC LIMIT %s",
+                        (*values, limit),
+                    ).fetchall()
+
+                if path == "/api/admin/leads/export":
+                    output = io.StringIO(newline="")
+                    output.write("\ufeff")
+                    writer = csv.writer(output)
+                    writer.writerow([
+                        "ID", "Дата", "ID компании", "Компания", "Имя",
+                        "Контакт", "Источник", "Статус", "Заметка менеджера"
+                    ])
+
+                    def safe_csv_cell(value):
+                        text = "" if value is None else str(value)
+                        if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+                            text = "'" + text
+                        return text
+
+                    for row in rows:
+                        writer.writerow([safe_csv_cell(value) for value in row])
+                    body = output.getvalue().encode("utf-8")
+                    filename = "ai-assist-leads-" + datetime.now(timezone.utc).strftime("%Y%m%d") + ".csv"
+                    handler.send_response(200)
+                    handler.send_header("Content-Type", "text/csv; charset=utf-8")
+                    handler.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                    handler.send_header("Content-Length", str(len(body)))
+                    handler.send_header("Cache-Control", "no-store")
+                    handler.send_header("X-Content-Type-Options", "nosniff")
+                    handler.end_headers()
+                    handler.wfile.write(body)
+                    return
+
                 leads = [{
                     "id": row[0],
                     "created_at": row[1].isoformat() if row[1] else None,
@@ -278,11 +341,13 @@ class AdminPanel:
                     "name": row[4],
                     "contact": row[5],
                     "source_origin": row[6],
+                    "status": row[7],
+                    "manager_note": row[8],
                 } for row in rows]
                 handler.send_json(200, {"leads": leads})
             except Exception as exc:
-                print("Admin leads load failed:", repr(exc))
-                handler.send_json(503, {"error": "Не удалось загрузить заявки"})
+                print("Admin leads load/export failed:", repr(exc))
+                handler.send_json(503, {"error": "Не удалось загрузить или экспортировать заявки"})
             return
 
         handler.send_json(404, {"error": "Неизвестный раздел администратора"})
@@ -450,6 +515,42 @@ class AdminPanel:
             except Exception as exc:
                 print("Admin client save failed:", repr(exc))
                 handler.send_json(503, {"error": "Не удалось сохранить компанию"})
+            return
+
+        if path == "/api/admin/leads/update":
+            if not self._require_admin(handler):
+                return
+
+            try:
+                lead_id = int(data.get("id", 0))
+            except (TypeError, ValueError):
+                handler.send_json(400, {"error": "Некорректный ID заявки"})
+                return
+
+            status = str(data.get("status", "new")).strip()
+            manager_note = str(data.get("manager_note", "")).strip()[:1000]
+            if lead_id < 1 or status not in ("new", "in_progress", "done"):
+                handler.send_json(400, {"error": "Проверьте ID и статус заявки"})
+                return
+
+            try:
+                with self.db_connect() as conn:
+                    row = conn.execute(
+                        """
+                        UPDATE ai_assist_leads
+                        SET status = %s, manager_note = %s, updated_at = NOW()
+                        WHERE id = %s
+                        RETURNING id
+                        """,
+                        (status, manager_note, lead_id),
+                    ).fetchone()
+                if not row:
+                    handler.send_json(404, {"error": "Заявка не найдена"})
+                    return
+                handler.send_json(200, {"status": "ok", "id": lead_id})
+            except Exception as exc:
+                print("Admin lead update failed:", repr(exc))
+                handler.send_json(503, {"error": "Не удалось сохранить изменения заявки"})
             return
 
         handler.send_json(404, {"error": "Неизвестное действие администратора"})
