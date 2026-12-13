@@ -111,7 +111,7 @@
             <div class="field"><label for="client-setup-fee">Разовая стоимость подключения, BYN</label><input id="client-setup-fee" type="number" min="0" max="9999999.99" step="0.01" value="0"></div>
             <div class="field"><label for="client-monthly-fee">Ежемесячная стоимость, BYN</label><input id="client-monthly-fee" type="number" min="0" max="9999999.99" step="0.01" value="0"></div>
             <div class="field"><label for="client-monthly-limit">Лимит AI-сообщений в месяц</label><input id="client-monthly-limit" type="number" min="0" max="10000000" step="1" value="0"><div class="hint">0 — без ограничений. При достижении лимита новые запросы к AI блокируются до следующего месяца.</div></div>
-            <div class="field"><label for="client-telegram-chat-id">Telegram Chat ID для заявок</label><input id="client-telegram-chat-id" inputmode="numeric" maxlength="30" placeholder="Например, 123456789"><div class="hint">Оставь пустым, если уведомления не нужны. Для отправки также потребуется настроить TELEGRAM_BOT_TOKEN в Render.</div></div>
+            <div class="field"><label for="client-telegram-chat-id">Telegram Chat ID для заявок</label><input id="client-telegram-chat-id" inputmode="numeric" maxlength="30" placeholder="Например, 123456789"><div class="hint">Сначала настрой TELEGRAM_BOT_TOKEN в Render и отправь /start своему боту. Затем нажми кнопку ниже, чтобы получить Chat ID. Сам токен сюда не вводи.</div><button id="load-telegram-chats" class="btn" type="button">Найти мои Telegram-чаты</button><div id="telegram-chats" class="hint" aria-live="polite"></div></div>
             <div class="field full"><label for="client-privacy-url">Политика конфиденциальности компании</label><input id="client-privacy-url" type="url" maxlength="500" placeholder="https://example.com/privacy"><div class="hint">Добавь ссылку на политику самой компании. Платформенная политика AI-Assist также будет доступна в виджете.</div></div>
             <div class="field full"><label for="client-internal-note">Внутренняя заметка по клиенту</label><textarea id="client-internal-note" maxlength="1000" placeholder="Например: предпочитает связь в Telegram, согласовать обновление прайса."></textarea></div>
             <div class="field full"><label for="client-prompt">Инструкция AI-консультанту *</label><textarea id="client-prompt" class="prompt" maxlength="12000" required placeholder="Кто ты, информация о компании, услуги, точные цены, график работы и правила ответов."></textarea><div class="hint">Указывай проверенные данные. Не добавляй пароли, ключи API или другую секретную информацию.</div></div>
@@ -402,6 +402,34 @@ document.addEventListener('click', event => {
   if (!button) return;
   const client = clients.find(c => c.client_id === button.dataset.edit);
   if (client) editClient(client);
+});
+$('load-telegram-chats').addEventListener('click', async () => {
+  const button = $('load-telegram-chats');
+  const resultBox = $('telegram-chats');
+  button.disabled = true;
+  resultBox.textContent = 'Ищем последние чаты бота…';
+  try {
+    const result = await api('/api/admin/telegram/chats');
+    const chats = result.chats || [];
+    if (!chats.length) {
+      resultBox.textContent = 'Чаты не найдены. Открой Telegram, отправь своему боту команду /start и нажми поиск ещё раз.';
+      return;
+    }
+    resultBox.innerHTML = '<div style="display:grid;gap:6px;margin-top:8px">' +
+      chats.map(chat => '<button class="btn" type="button" data-use-telegram-chat="' + esc(chat.id) + '">' +
+        esc(chat.title) + (chat.username ? ' · @' + esc(chat.username) : '') + ' · ID ' + esc(chat.id) +
+        '</button>').join('') + '</div>';
+  } catch (error) {
+    resultBox.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+$('telegram-chats').addEventListener('click', event => {
+  const button = event.target.closest('[data-use-telegram-chat]');
+  if (!button) return;
+  $('client-telegram-chat-id').value = button.dataset.useTelegramChat;
+  $('telegram-chats').textContent = 'Chat ID выбран. Не забудь сохранить компанию.';
 });
 $('refresh-leads').addEventListener('click', loadLeads);
 $('search-leads').addEventListener('click', loadLeads);
