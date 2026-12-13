@@ -359,6 +359,45 @@ def send_telegram_notification(chat_id: str, lead_id: int, company: str, name: s
     return True
 
 
+def get_telegram_chats() -> list[dict]:
+    """Return recent chat IDs for the authenticated admin; never return message text or bot token."""
+    if not TELEGRAM_BOT_TOKEN:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN не настроен в Render")
+    payload = json.dumps({
+        "limit": 20,
+        "allowed_updates": ["message"],
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/getUpdates",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=8) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    if not data.get("ok"):
+        raise RuntimeError("Telegram не вернул обновления. Проверьте токен и настройки webhook.")
+    chats = {}
+    for update in data.get("result") or []:
+        message = update.get("message") or {}
+        chat = message.get("chat") or {}
+        chat_id = chat.get("id")
+        if chat_id is None:
+            continue
+        first_name = str(chat.get("first_name") or "").strip()
+        last_name = str(chat.get("last_name") or "").strip()
+        title = str(chat.get("title") or "").strip()
+        username = str(chat.get("username") or "").strip()
+        display = title or " ".join(x for x in (first_name, last_name) if x) or (("@" + username) if username else "Telegram chat")
+        chats[str(chat_id)] = {
+            "id": str(chat_id),
+            "title": display[:100],
+            "username": username[:64],
+            "type": str(chat.get("type") or "unknown"),
+        }
+    return list(chats.values())[-20:]
+
+
 def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
     if not OPENROUTER_API_KEY:
         return "AI-консультант временно не настроен. Пожалуйста, оставьте заявку.", False
@@ -470,6 +509,16 @@ class Handler(BaseHTTPRequestHandler):
 
         if parsed.path == "/admin" or parsed.path == "/admin/":
             ADMIN.serve_page(self)
+            return
+
+        if parsed.path == "/api/admin/telegram/chats":
+            if not ADMIN._require_admin(self):
+                return
+            try:
+                self.send_json(200, {"chats": get_telegram_chats()})
+            except Exception as exc:
+                print("Telegram chat lookup failed:", repr(exc))
+                self.send_json(503, {"error": str(exc)[:250] or "Не удалось получить список Telegram-чатов"})
             return
 
         if parsed.path.startswith("/api/admin/"):
