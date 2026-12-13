@@ -621,8 +621,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             # Public homepage demo is separately rate-limited and is not stored in client analytics.
-            visitor_ip = self.client_address[0]
-            if not rate_limit_allows("public-demo", visitor_ip, 20, 60):
+            public_session = str(data.get("session_id", "")).strip()
+            visitor_key = public_session if TRACKING_ID_RE.fullmatch(public_session) else self.client_address[0]
+            if not rate_limit_allows("public-demo", visitor_key, 20, 60):
                 self.send_json(429, {"error": "Слишком много запросов. Попробуйте через минуту."})
                 return
             niche = data.get("niche", "studio")
@@ -655,8 +656,9 @@ class Handler(BaseHTTPRequestHandler):
                 saved_client_id = "ai_assist_studio"
                 company = "AI-Assist Studio"
 
-            visitor_ip = self.client_address[0]
-            rate_key = f"{saved_client_id}:{visitor_ip}:{origin or 'direct'}"
+            session_id = str(data.get("session_id", "")).strip()
+            visitor_key = session_id if TRACKING_ID_RE.fullmatch(session_id) else self.client_address[0]
+            rate_key = f"{saved_client_id}:{visitor_key}:{origin or 'direct'}"
             if not rate_limit_allows("lead-visitor", rate_key, 5, 600):
                 self.send_json(429, {"error": "Слишком много заявок. Попробуйте позже."}, allowed_origin=origin if client_id else None)
                 return
