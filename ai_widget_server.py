@@ -441,9 +441,10 @@ HTML_PAGE = """<!DOCTYPE html>
           <p>Оставьте контакт — соберём демо-версию виджета для вашего бизнеса за 1 вечер, чтобы вы проверили его в деле до оплаты.</p>
         </div>
         <div class="inline-form">
-          <input id="f-name" placeholder="Ваше имя или название компании" />
-          <input id="f-phone" placeholder="Телефон или @telegram для связи" />
-          <button onclick="submitInlineLead()">Получить тестового бота</button>
+          <input id="f-website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px" placeholder="Оставьте поле пустым" />
+          <input id="f-name" maxlength="100" placeholder="Ваше имя или название компании" />
+          <input id="f-phone" maxlength="100" placeholder="Телефон или @telegram для связи" />
+          <button id="inline-submit" onclick="submitInlineLead()">Получить тестового бота</button>
           <div id="inline-status">Заявка отправлена! Свяжемся с вами в ближайшее время.</div>
         </div>
       </div>
@@ -451,7 +452,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
     <footer>
       <span>© 2026 AI-Assist Studio • Внедрение AI-консультантов для бизнеса</span>
-      <span>Беларусь и СНГ</span>
+      <span>Беларусь и СНГ · <a href="/privacy" style="color:inherit">Политика конфиденциальности</a></span>
     </footer>
   </main>
 
@@ -469,9 +470,11 @@ HTML_PAGE = """<!DOCTYPE html>
       <button class="p-chip" onclick="toggleWidgetLead()" style="background:var(--green-soft);color:var(--green)">Оставить заявку</button>
     </div>
     <div class="lead-box" id="w-lead">
-      <input id="w-name" placeholder="Ваше имя" />
-      <input id="w-phone" placeholder="Телефон или @telegram" />
-      <button onclick="submitWidgetLead()">Отправить заявку</button>
+      <input id="w-website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px" placeholder="Оставьте поле пустым" />
+      <input id="w-name" maxlength="100" placeholder="Ваше имя" />
+      <input id="w-phone" maxlength="100" placeholder="Телефон или @telegram" />
+      <button id="widget-lead-submit" onclick="submitWidgetLead()">Отправить заявку</button>
+      <div id="w-lead-status" role="status" style="font-size:12px;color:#047857"></div>
     </div>
     <div class="demo-input">
       <input id="w-input" placeholder="Напишите вопрос..." onkeydown="if(event.key==='Enter') sendWidgetMsg()" />
@@ -573,31 +576,76 @@ HTML_PAGE = """<!DOCTYPE html>
           body: JSON.stringify({ niche, history })
         });
         const data = await res.json();
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
         return data.reply || 'Пожалуйста, уточните вопрос или оставьте заявку.';
       } catch (e) {
-        return 'Ошибка соединения с сервером.';
+        return e.message || 'Ошибка соединения с сервером.';
       }
+    }
+
+    async function postLandingLead(name, phone, website) {
+      const response = await fetch('/api/lead', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ name, phone, website })
+      });
+      let data = {};
+      try { data = await response.json(); } catch (_) {}
+      if (!response.ok) throw new Error(data.error || 'Не удалось сохранить заявку.');
+      return data;
     }
 
     async function submitWidgetLead() {
       const name = document.getElementById('w-name').value.trim();
       const phone = document.getElementById('w-phone').value.trim();
-      if (!name || !phone) { alert('Заполните имя и контакт'); return; }
-      await fetch('/api/lead', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ name, phone }) });
-      document.getElementById('w-name').value = '';
-      document.getElementById('w-phone').value = '';
-      toggleWidgetLead();
-      addMsgTo(document.getElementById('w-messages'), 'Спасибо, ' + name + '! Заявка принята — скоро свяжемся.', 'bot');
+      const status = document.getElementById('w-lead-status');
+      const button = document.getElementById('widget-lead-submit');
+      if (!name || !phone) { status.textContent = 'Заполните имя и контакт.'; return; }
+      button.disabled = true;
+      status.textContent = 'Отправляем заявку…';
+      try {
+        await postLandingLead(name, phone, document.getElementById('w-website').value);
+        document.getElementById('w-name').value = '';
+        document.getElementById('w-phone').value = '';
+        document.getElementById('w-website').value = '';
+        status.textContent = '';
+        toggleWidgetLead();
+        addMsgTo(document.getElementById('w-messages'), 'Спасибо, ' + name + '! Заявка сохранена — скоро свяжемся.', 'bot');
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
     }
 
     async function submitInlineLead() {
       const name = document.getElementById('f-name').value.trim();
       const phone = document.getElementById('f-phone').value.trim();
-      if (!name || !phone) { alert('Укажите имя и контакт'); return; }
-      await fetch('/api/lead', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ name, phone }) });
-      document.getElementById('f-name').value = '';
-      document.getElementById('f-phone').value = '';
-      document.getElementById('inline-status').style.display = 'block';
+      const status = document.getElementById('inline-status');
+      const button = document.getElementById('inline-submit');
+      if (!name || !phone) {
+        status.textContent = 'Укажите имя и контакт.';
+        status.style.color = '#dc2626';
+        status.style.display = 'block';
+        return;
+      }
+      button.disabled = true;
+      status.textContent = 'Отправляем заявку…';
+      status.style.color = '#667085';
+      status.style.display = 'block';
+      try {
+        await postLandingLead(name, phone, document.getElementById('f-website').value);
+        document.getElementById('f-name').value = '';
+        document.getElementById('f-phone').value = '';
+        document.getElementById('f-website').value = '';
+        status.textContent = 'Заявка сохранена. Свяжемся с вами.';
+        status.style.color = '#34d399';
+      } catch (error) {
+        status.textContent = error.message || 'Не удалось отправить заявку. Попробуйте позже.';
+        status.style.color = '#fda29b';
+      } finally {
+        button.disabled = false;
+      }
     }
 
     function recalc() {
