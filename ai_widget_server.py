@@ -484,6 +484,11 @@ HTML_PAGE = """<!DOCTYPE html>
 
   <script>
     let currentNiche = 'detailing';
+    function makeTrackingId() {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+      return 'web_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,14);
+    }
+    const landingSessionId = makeTrackingId();
     const heroHistory = [];
     const widgetHistory = [];
 
@@ -573,7 +578,7 @@ HTML_PAGE = """<!DOCTYPE html>
         const res = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ niche, history })
+          body: JSON.stringify({ niche, history, session_id: landingSessionId, request_id: makeTrackingId() })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
@@ -587,7 +592,7 @@ HTML_PAGE = """<!DOCTYPE html>
       const response = await fetch('/api/lead', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ name, phone, website })
+        body: JSON.stringify({ name, phone, website, session_id: landingSessionId })
       });
       let data = {};
       try { data = await response.json(); } catch (_) {}
