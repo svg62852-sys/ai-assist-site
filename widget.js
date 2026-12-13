@@ -61,7 +61,11 @@
   async function postJson(path, body) {
     const response = await fetch(apiBase + path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
     let data = {}; try { data = await response.json(); } catch (_) {}
-    if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+    if (!response.ok) {
+      const error = new Error(data.error || ('HTTP ' + response.status));
+      error.status = response.status;
+      throw error;
+    }
     return data;
   }
   async function sendMessage() {
@@ -83,7 +87,9 @@
       const answer = result.reply || 'Не удалось получить ответ. Попробуйте ещё раз.';
       pending.textContent = answer; history.push({role:'assistant', content:answer});
     } catch (error) {
-      pending.textContent = 'Не удалось связаться с консультантом. Попробуйте позже или оставьте заявку.';
+      pending.textContent = error.status === 429
+        ? error.message
+        : 'Не удалось связаться с консультантом. Попробуйте позже или оставьте заявку.';
       console.error('AI-Assist chat error:', error);
     } finally { busy = false; $('aaw-send').disabled = false; }
   }
