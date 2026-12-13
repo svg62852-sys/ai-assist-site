@@ -1,4 +1,6 @@
-"""Multi-tenant AI-Assist backend. Keeps the existing landing page from ai_widget_server.py."""
+"""AI-Assist multi-client server with PostgreSQL lead storage.
+Keeps the existing public landing page from ai_widget_server.py.
+"""
 from __future__ import annotations
 
 import json
@@ -10,31 +12,36 @@ import urllib.request
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import parse_qs, urlparse
 
-# Reuse the existing landing page and demo niche prompts without rewriting the HTML.
+import psycopg
+
 from ai_widget_server import HTML_PAGE, NICHE_PROMPTS
 
 BASE_DIR = Path(__file__).resolve().parent
 WIDGET_FILE = BASE_DIR / "widget.js"
 CLIENTS_FILE = BASE_DIR / "clients.json"
-LEADS_DIR = Path(os.getenv("LEADS_DIR", str(BASE_DIR / "leads_data")))
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
 LLM_MODEL = os.getenv("LLM_MODEL", "openrouter/free")
 PORT = int(os.getenv("PORT", "8000"))
 CLIENT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+MAX_BODY_BYTES = 20_000
 
 
 def load_clients() -> dict:
     try:
-        with CLIENTS_FILE.open("r", encoding="utf-8") as f:
-            value = json.load(f)
-        return value if isinstance(value, dict) else {}
+        with CLIENTS_FILE.open("r", encoding="utf-8") as file:
+            value = json.load(file)
+        if not isinstance(value, dict):
+            print("ERROR: clients.json must contain a JSON object.")
+            return {}
+        return value
     except FileNotFoundError:
-        print("WARNING: clients.json not found; embedded client widgets will not work.")
+        print("WARNING: clients.json not found; client widgets will not work.")
         return {}
     except Exception as exc:
-        print("ERROR: cannot read clients.json:", exc)
+        print("ERROR: cannot read clients.json:", repr(exc))
         return {}
 
 
@@ -42,7 +49,7 @@ CLIENTS = load_clients()
 
 
 def get_client(client_id: str | None) -> dict | None:
-    if not client_id or not CLIENT_ID_RE.fullmatch(client_id):
+    if not isinstance(client_id, str) or not CLIENT_ID_RE.fullmatch(client_id):
         return None
     config = CLIENTS.get(client_id)
     return config if isinstance(config, dict) else None
@@ -54,24 +61,90 @@ def origin_allowed(origin: str | None, config: dict | None) -> bool:
     allowed = config.get("allowed_origins", [])
     if not isinstance(allowed, list):
         return False
-    return origin.rstrip("/") in [str(item).rstrip("/") for item in allowed]
+    normalized_origin = origin.rstrip("/")
+    return normalized_origin in [str(item).rstrip("/") for item in allowed]
 
 
 def origin_allowed_for_any_client(origin: str | None) -> bool:
     return bool(origin) and any(
-        origin_allowed(origin, cfg)
-        for cfg in CLIENTS.values()
-        if isinstance(cfg, dict)
+        origin_allowed(origin, config)
+        for config in CLIENTS.values()
+        if isinstance(config, dict)
     )
+
+
+def db_connect():
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is not configured")
+    return psycopg.connect(DATABASE_URL, connect_timeout=10)
+
+
+def ensure_database_schema(conn) -> None:
+    """Create the leads table and index if they do not exist."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS ai_assist_leads (
+            id BIGSERIAL PRIMARY KEY,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            client_id VARCHAR(64) NOT NULL,
+            company TEXT NOT NULL,
+            name TEXT NOT NULL,
+            contact TEXT NOT NULL,
+            source_origin TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_ai_assist_leads_client_created
+        ON ai_assist_leads (client_id, created_at DESC)
+        """
+    )
+
+
+def init_database() -> bool:
+    """Create the leads table if it does not exist. Safe to run on every deploy."""
+    if not DATABASE_URL:
+        print("WARNING: DATABASE_URL is missing. Lead submissions will return HTTP 503.")
+        return False
+
+    try:
+        with db_connect() as conn:
+            ensure_database_schema(conn)
+        print("PostgreSQL ready: ai_assist_leads table is available.")
+        return True
+    except Exception as exc:
+        print("WARNING: PostgreSQL initialization failed:", repr(exc))
+        return False
+
+
+def save_lead(client_id: str, company: str, name: str, contact: str, origin: str | None) -> int:
+    """Persist one lead. Returns the new database row ID."""
+    with db_connect() as conn:
+        # Also ensure schema here: Neon Free can wake from idle after app startup.
+        ensure_database_schema(conn)
+        row = conn.execute(
+            """
+            INSERT INTO ai_assist_leads
+                (client_id, company, name, contact, source_origin)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (client_id, company[:150], name[:100], contact[:100], origin[:300] if origin else None),
+        ).fetchone()
+        if not row:
+            raise RuntimeError("Database did not return a lead ID")
+        return int(row[0])
 
 
 def ask_openrouter(system_prompt: str, history: list) -> str:
     if not OPENROUTER_API_KEY:
         return "AI-консультант временно не настроен. Пожалуйста, оставьте заявку."
 
-    safe_history = []
     if not isinstance(history, list):
         history = []
+
+    safe_history = []
     for item in history[-10:]:
         if not isinstance(item, dict):
             continue
@@ -81,12 +154,14 @@ def ask_openrouter(system_prompt: str, history: list) -> str:
             safe_history.append({"role": role, "content": content[:2000]})
 
     messages = [{"role": "system", "content": system_prompt[:12000]}] + safe_history
-    payload = json.dumps({
-        "model": LLM_MODEL,
-        "messages": messages,
-        "temperature": 0.3,
-        "max_tokens": 800,
-    }).encode("utf-8")
+    payload = json.dumps(
+        {
+            "model": LLM_MODEL,
+            "messages": messages,
+            "temperature": 0.3,
+            "max_tokens": 800,
+        }
+    ).encode("utf-8")
 
     for attempt in range(2):
         request = urllib.request.Request(
@@ -121,7 +196,7 @@ def ask_openrouter(system_prompt: str, history: list) -> str:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AI-Assist/2.0"
+    server_version = "AI-Assist/2.1"
 
     def log_message(self, fmt, *args):
         print("[%s] %s" % (self.log_date_time_string(), fmt % args))
@@ -132,6 +207,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         if allowed_origin:
             self.send_header("Access-Control-Allow-Origin", allowed_origin)
             self.send_header("Vary", "Origin")
@@ -141,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
     def read_json(self) -> dict:
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if length < 1 or length > 20000:
+            if length < 1 or length > MAX_BODY_BYTES:
                 return {}
             parsed = json.loads(self.rfile.read(length).decode("utf-8"))
             return parsed if isinstance(parsed, dict) else {}
@@ -173,6 +249,21 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
+        if parsed.path == "/health":
+            database_ok = False
+            if DATABASE_URL:
+                try:
+                    with db_connect() as conn:
+                        conn.execute("SELECT 1")
+                    database_ok = True
+                except Exception as exc:
+                    print("Health check database error:", repr(exc))
+            self.send_json(
+                200 if database_ok else 503,
+                {"status": "ok" if database_ok else "degraded", "database": "connected" if database_ok else "unavailable"},
+            )
+            return
+
         if parsed.path == "/widget.js":
             try:
                 body = WIDGET_FILE.read_bytes()
@@ -183,6 +274,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/javascript; charset=utf-8")
             self.send_header("Cache-Control", "public, max-age=300")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(body)
             return
@@ -193,19 +285,23 @@ class Handler(BaseHTTPRequestHandler):
             config = get_client(client_id)
             origin = self.headers.get("Origin")
 
-            # A same-origin GET may omit the Origin header. Allow that only for
-            # a known client ID. Cross-origin browser requests still must match
-            # this client's explicit allowed_origins list.
+            # A same-origin or direct GET can omit Origin; this endpoint returns
+            # only public display settings. Cross-origin browser requests are
+            # checked against the configured allowlist.
             if not config or (origin and not origin_allowed(origin, config)):
                 self.send_json(403, {"error": "Unknown client or origin is not allowed"})
                 return
 
-            self.send_json(200, {
-                "name": str(config.get("name", "AI-консультант"))[:100],
-                "subtitle": str(config.get("subtitle", "Ответим на ваши вопросы"))[:120],
-                "greeting": str(config.get("greeting", "Здравствуйте! Чем могу помочь?"))[:500],
-                "theme_color": str(config.get("theme_color", "#111827"))[:30],
-            }, allowed_origin=origin if origin else None)
+            self.send_json(
+                200,
+                {
+                    "name": str(config.get("name", "AI-консультант"))[:100],
+                    "subtitle": str(config.get("subtitle", "Ответим на ваши вопросы"))[:120],
+                    "greeting": str(config.get("greeting", "Здравствуйте! Чем могу помочь?"))[:500],
+                    "theme_color": str(config.get("theme_color", "#111827"))[:30],
+                },
+                allowed_origin=origin if origin else None,
+            )
             return
 
         self.send_error(404)
@@ -229,7 +325,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"reply": reply}, allowed_origin=origin)
                 return
 
-            # Keep the existing homepage demo working with its niche selector.
+            # Public demo on the AI-Assist homepage.
             niche = data.get("niche", "studio")
             system_prompt = NICHE_PROMPTS.get(niche, NICHE_PROMPTS["studio"])
             reply = ask_openrouter(system_prompt, data.get("history", []))
@@ -237,54 +333,41 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/lead":
-            client_id = data.get("client_id")
             name = str(data.get("name", "")).strip()[:100]
             contact = str(data.get("phone", "")).strip()[:100]
             if not name or not contact:
                 self.send_json(400, {"error": "Name and contact are required"})
                 return
 
-            record = {
-                "created_at": datetime.now(timezone.utc).isoformat(),
-                "name": name,
-                "contact": contact,
-            }
-
+            client_id = data.get("client_id")
             if client_id:
                 config = get_client(client_id)
                 if not config or not origin_allowed(origin, config):
                     self.send_json(403, {"error": "Unknown client or origin is not allowed"})
                     return
-                record["client_id"] = client_id
-                record["company"] = str(config.get("name", ""))[:100]
-                try:
-                    LEADS_DIR.mkdir(parents=True, exist_ok=True)
-                    with (LEADS_DIR / f"{client_id}.jsonl").open("a", encoding="utf-8") as f:
-                        f.write(json.dumps(record, ensure_ascii=False) + "\n")
-                except Exception as exc:
-                    print("Could not save lead:", repr(exc))
-                    self.send_json(500, {"error": "Could not save lead"}, allowed_origin=origin)
-                    return
-                print("NEW CLIENT LEAD:", json.dumps(record, ensure_ascii=False))
-                self.send_json(200, {"status": "ok"}, allowed_origin=origin)
+                saved_client_id = client_id
+                company = str(config.get("name", "Unknown company"))[:150]
+            else:
+                # Leads from the public AI-Assist sales/demo site.
+                saved_client_id = "ai_assist_studio"
+                company = "AI-Assist Studio"
+
+            try:
+                lead_id = save_lead(saved_client_id, company, name, contact, origin)
+            except Exception as exc:
+                print("Could not save lead to PostgreSQL:", repr(exc))
+                self.send_json(503, {"error": "Lead storage is temporarily unavailable. Please retry later."}, origin if client_id else None)
                 return
 
-            # Keep the current homepage's own lead form compatible.
-            try:
-                with (BASE_DIR / "leads.txt").open("a", encoding="utf-8") as f:
-                    f.write(f"[{record['created_at']}] Имя: {name} | Контакт: {contact}\n")
-            except Exception as exc:
-                print("Could not save homepage lead:", repr(exc))
-                self.send_json(500, {"error": "Could not save lead"})
-                return
-            print("NEW HOMEPAGE LEAD:", name, contact)
-            self.send_json(200, {"status": "ok"})
+            print(f"NEW LEAD SAVED: id={lead_id}, client_id={saved_client_id}, company={company}")
+            self.send_json(200, {"status": "ok", "lead_id": lead_id}, allowed_origin=origin if client_id else None)
             return
 
         self.send_error(404)
 
 
 if __name__ == "__main__":
-    print(f"AI-Assist multi-tenant server listening on 0.0.0.0:{PORT}")
+    init_database()
+    print(f"AI-Assist server listening on 0.0.0.0:{PORT}")
     print(f"Loaded client IDs: {', '.join(CLIENTS.keys()) or '(none)'}")
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
