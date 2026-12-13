@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 import psycopg
 
 from ai_widget_server import HTML_PAGE, NICHE_PROMPTS
+from admin_panel import AdminPanel
 
 BASE_DIR = Path(__file__).resolve().parent
 WIDGET_FILE = BASE_DIR / "widget.js"
@@ -79,8 +80,11 @@ def db_connect():
     return psycopg.connect(DATABASE_URL, connect_timeout=10)
 
 
+ADMIN = AdminPanel(db_connect=db_connect, clients=CLIENTS)
+
+
 def ensure_database_schema(conn) -> None:
-    """Create the leads table and index if they do not exist."""
+    """Create all persistent application tables and indexes."""
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS ai_assist_leads (
@@ -100,6 +104,7 @@ def ensure_database_schema(conn) -> None:
         ON ai_assist_leads (client_id, created_at DESC)
         """
     )
+    ADMIN.ensure_schema(conn)
 
 
 def init_database() -> bool:
@@ -111,7 +116,9 @@ def init_database() -> bool:
     try:
         with db_connect() as conn:
             ensure_database_schema(conn)
-        print("PostgreSQL ready: ai_assist_leads table is available.")
+            ADMIN.seed_default_clients(conn)
+            ADMIN.refresh_cache(conn)
+        print("PostgreSQL ready: leads, clients and admin sessions are available.")
         return True
     except Exception as exc:
         print("WARNING: PostgreSQL initialization failed:", repr(exc))
@@ -240,6 +247,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
 
+        if parsed.path == "/admin" or parsed.path == "/admin/":
+            ADMIN.serve_page(self)
+            return
+
+        if parsed.path.startswith("/api/admin/"):
+            ADMIN.handle_get(self, parsed)
+            return
+
         if parsed.path == "/":
             body = HTML_PAGE.encode("utf-8")
             self.send_response(200)
@@ -309,6 +324,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         data = self.read_json()
         origin = self.headers.get("Origin")
+
+        if self.path.startswith("/api/admin/"):
+            ADMIN.handle_post(self, self.path, data)
+            return
 
         if self.path == "/api/chat":
             client_id = data.get("client_id")
