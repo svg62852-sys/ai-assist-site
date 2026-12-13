@@ -12,7 +12,7 @@
 .login-card{width:min(420px,100%);background:white;border:1px solid #e4e7ec;border-radius:18px;padding:30px;box-shadow:0 18px 55px #10182812}
 .brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:18px}.mark{height:36px;width:36px;border-radius:10px;background:#172033;color:white;display:grid;place-items:center;font-weight:900}
 .login-card h1{font-size:25px;margin:22px 0 7px;letter-spacing:-.04em}.login-card p{font-size:14px;color:#667085;line-height:1.55;margin:0 0 22px}
-.field{display:grid;gap:7px}.field label{font-size:13px;font-weight:700;color:#344054}.field input,.field textarea{width:100%;border:1px solid #d0d5dd;border-radius:9px;padding:11px 12px;background:#fff;color:#182230;min-width:0}.field textarea{resize:vertical;min-height:85px;line-height:1.5}.field textarea.prompt{min-height:230px}.field input:focus,.field textarea:focus{outline:3px solid #dbeafe;border-color:#528bff}
+.field{display:grid;gap:7px}.field label{font-size:13px;font-weight:700;color:#344054}.field input,.field textarea,.field select{width:100%;border:1px solid #d0d5dd;border-radius:9px;padding:11px 12px;background:#fff;color:#182230;min-width:0}.field textarea{resize:vertical;min-height:85px;line-height:1.5}.field textarea.prompt{min-height:230px}.field input:focus,.field textarea:focus{outline:3px solid #dbeafe;border-color:#528bff}
 .btn{border:1px solid #d0d5dd;background:white;color:#344054;border-radius:9px;padding:10px 14px;font-weight:700}.btn.primary{background:#1d4ed8;border-color:#1d4ed8;color:white}.btn.dark{background:#172033;border-color:#172033;color:white}.btn:disabled{opacity:.55;cursor:not-allowed}
 .login-card .btn{width:100%;margin-top:17px;padding:12px}.error{color:#b42318;font-size:13px;margin-top:9px;min-height:18px}.success{color:#067647;font-size:13px;margin-top:9px;min-height:18px}
 .shell{min-height:100vh;display:grid;grid-template-columns:245px 1fr}.sidebar{background:#111827;color:white;padding:24px 16px;display:flex;flex-direction:column;gap:28px}.sidebar .brand{padding:0 9px}.sidebar .mark{background:white;color:#111827}
@@ -83,6 +83,24 @@
             <div class="field full"><label for="client-greeting">Приветствие</label><textarea id="client-greeting" maxlength="500" placeholder="Здравствуйте! Чем могу помочь?"></textarea></div>
             <div class="field"><label for="client-color">Цвет кнопки и чата</label><input id="client-color" type="color" value="#111827"></div>
             <div class="field"><label for="client-origins">Разрешённые домены</label><textarea id="client-origins" placeholder="https://example.by&#10;https://www.example.by"></textarea><div class="hint">Один адрес сайта в строке. Не добавляй путь страницы. Используй https://.</div></div>
+            <div class="field full"><h3 style="margin:5px 0 0;font-size:16px">Тариф и обслуживание</h3><div class="hint">Внутренний учёт клиента. Эти поля не списывают деньги и не меняют работу виджета.</div></div>
+            <div class="field"><label for="client-plan">Тариф</label><select id="client-plan">
+              <option value="demo">Демо</option>
+              <option value="start">Старт</option>
+              <option value="business">Бизнес</option>
+              <option value="custom">Индивидуальный</option>
+            </select></div>
+            <div class="field"><label for="client-account-status">Состояние обслуживания</label><select id="client-account-status">
+              <option value="trial">Тестовый период</option>
+              <option value="active">Активный клиент</option>
+              <option value="paused">Приостановлен</option>
+              <option value="closed">Завершён</option>
+            </select></div>
+            <div class="field"><label for="client-connected-at">Дата подключения</label><input id="client-connected-at" type="date"></div>
+            <div class="field"><label for="client-renewal-date">Дата следующего продления</label><input id="client-renewal-date" type="date"><div class="hint">Можно оставить пустой, если продление не применяется.</div></div>
+            <div class="field"><label for="client-setup-fee">Разовая стоимость подключения, BYN</label><input id="client-setup-fee" type="number" min="0" max="9999999.99" step="0.01" value="0"></div>
+            <div class="field"><label for="client-monthly-fee">Ежемесячная стоимость, BYN</label><input id="client-monthly-fee" type="number" min="0" max="9999999.99" step="0.01" value="0"></div>
+            <div class="field full"><label for="client-internal-note">Внутренняя заметка по клиенту</label><textarea id="client-internal-note" maxlength="1000" placeholder="Например: предпочитает связь в Telegram, согласовать обновление прайса."></textarea></div>
             <div class="field full"><label for="client-prompt">Инструкция AI-консультанту *</label><textarea id="client-prompt" class="prompt" maxlength="12000" required placeholder="Кто ты, информация о компании, услуги, точные цены, график работы и правила ответов."></textarea><div class="hint">Указывай проверенные данные. Не добавляй пароли, ключи API или другую секретную информацию.</div></div>
           </div>
           <div class="form-actions"><button class="btn primary" type="submit">Сохранить компанию</button><button id="cancel" class="btn" type="button">Отмена</button></div>
@@ -164,7 +182,25 @@ function leadTable(rows) {
 }
 function clientCards(rows, compact = false) {
   if (!rows.length) return '<div class="empty">Компаний пока нет. Добавь первую компанию.</div>';
-  return rows.map(c => '<article class="client-card"><div class="client-top"><span class="swatch" style="background:' + esc(c.theme_color) + '"></span><h3>' + esc(c.name) + '</h3></div><p>' + esc(c.subtitle || 'AI-консультант') + '</p><p>ID: <strong>' + esc(c.client_id) + '</strong></p><div class="client-actions"><span class="pill">' + (c.allowed_origins || []).length + ' доменов</span><button class="btn" data-edit="' + esc(c.client_id) + '">' + (compact ? 'Настроить' : 'Редактировать') + '</button></div></article>').join('');
+  const planNames = {demo:'Демо',start:'Старт',business:'Бизнес',custom:'Индивидуальный'};
+  const stateNames = {trial:'Тестовый период',active:'Активный клиент',paused:'Приостановлен',closed:'Завершён'};
+  return rows.map(c => {
+    const setup = Number(c.setup_fee_byn || 0);
+    const monthly = Number(c.monthly_fee_byn || 0);
+    const money = value => value.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' BYN';
+    return '<article class="client-card">' +
+      '<div class="client-top"><span class="swatch" style="background:' + esc(c.theme_color) + '"></span><h3>' + esc(c.name) + '</h3></div>' +
+      '<p>' + esc(c.subtitle || 'AI-консультант') + '</p>' +
+      '<p>ID: <strong>' + esc(c.client_id) + '</strong></p>' +
+      '<p><strong>Тариф:</strong> ' + esc(planNames[c.plan_code] || 'Демо') +
+      ' · <strong>Статус:</strong> ' + esc(stateNames[c.account_status] || 'Тестовый период') + '</p>' +
+      '<p><strong>Подключение:</strong> ' + esc(c.connected_at || '—') +
+      ' · <strong>Продление:</strong> ' + esc(c.renewal_date || 'не указано') + '</p>' +
+      '<p><strong>Подключение:</strong> ' + esc(money(setup)) +
+      ' · <strong>В месяц:</strong> ' + esc(money(monthly)) + '</p>' +
+      '<div class="client-actions"><span class="pill">' + (c.allowed_origins || []).length + ' доменов</span><button class="btn" data-edit="' + esc(c.client_id) + '">' + (compact ? 'Настроить' : 'Редактировать') + '</button></div>' +
+    '</article>';
+  }).join('');
 }
 function renderClients() {
   $('clients-list').innerHTML = clientCards(clients);
@@ -228,6 +264,13 @@ function editClient(client) {
   $('client-color').value = client?.theme_color || '#111827';
   $('client-origins').value = (client?.allowed_origins || []).join('\n');
   $('client-prompt').value = client?.system_prompt || '';
+  $('client-plan').value = client?.plan_code || 'demo';
+  $('client-account-status').value = client?.account_status || 'trial';
+  $('client-connected-at').value = client?.connected_at || new Date().toISOString().slice(0,10);
+  $('client-renewal-date').value = client?.renewal_date || '';
+  $('client-setup-fee').value = client?.setup_fee_byn ?? '0';
+  $('client-monthly-fee').value = client?.monthly_fee_byn ?? '0';
+  $('client-internal-note').value = client?.internal_note || '';
   $('save-message').textContent = '';
   $('save-message').className = 'error';
   $('snippet-panel').classList.add('hidden');
@@ -270,7 +313,14 @@ $('client-form').addEventListener('submit', async event => {
     greeting:$('client-greeting').value.trim(),
     theme_color:$('client-color').value,
     allowed_origins:$('client-origins').value.split('\n').map(x => x.trim()).filter(Boolean),
-    system_prompt:$('client-prompt').value.trim()
+    system_prompt:$('client-prompt').value.trim(),
+    plan_code:$('client-plan').value,
+    account_status:$('client-account-status').value,
+    connected_at:$('client-connected-at').value,
+    renewal_date:$('client-renewal-date').value,
+    setup_fee_byn:$('client-setup-fee').value,
+    monthly_fee_byn:$('client-monthly-fee').value,
+    internal_note:$('client-internal-note').value.trim()
   };
   try {
     const result = await api('/api/admin/clients/save', {method:'POST', body:JSON.stringify(payload)});
