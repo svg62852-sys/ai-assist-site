@@ -319,6 +319,45 @@ class AdminPanel:
                 handler.send_json(503, {"error": "Не удалось загрузить статистику"})
             return
 
+        if path == "/api/admin/usage":
+            try:
+                with self.db_connect() as conn:
+                    totals = conn.execute(
+                        """
+                        SELECT COUNT(*), COUNT(DISTINCT session_id)
+                        FROM ai_assist_usage_events
+                        WHERE created_at >= date_trunc('month', NOW())
+                        """
+                    ).fetchone()
+                    rows = conn.execute(
+                        """
+                        SELECT c.client_id, c.name,
+                               COUNT(u.id) AS message_count,
+                               COUNT(DISTINCT u.session_id) AS conversation_count
+                        FROM ai_assist_clients c
+                        LEFT JOIN ai_assist_usage_events u
+                          ON u.client_id = c.client_id
+                         AND u.created_at >= date_trunc('month', NOW())
+                        WHERE c.active = TRUE
+                        GROUP BY c.client_id, c.name
+                        ORDER BY COUNT(u.id) DESC, c.name ASC
+                        """
+                    ).fetchall()
+                handler.send_json(200, {
+                    "messages": int(totals[0] or 0),
+                    "conversations": int(totals[1] or 0),
+                    "clients": [{
+                        "client_id": row[0],
+                        "name": row[1],
+                        "messages": int(row[2] or 0),
+                        "conversations": int(row[3] or 0),
+                    } for row in rows],
+                })
+            except Exception as exc:
+                print("Admin usage failed:", repr(exc))
+                handler.send_json(503, {"error": "Не удалось загрузить статистику использования"})
+            return
+
         if path == "/api/admin/clients":
             try:
                 with self.db_connect() as conn:
