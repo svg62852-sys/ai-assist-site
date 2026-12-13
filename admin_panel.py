@@ -266,11 +266,12 @@ class AdminPanel:
                 client_id = (params.get("client_id") or [""])[0].strip()
                 status = (params.get("status") or [""])[0].strip()
                 search = (params.get("q") or [""])[0].strip()[:120]
+                default_limit = "10000" if path == "/api/admin/leads/export" else "100"
                 try:
-                    limit = int((params.get("limit") or ["100"])[0])
+                    limit = int((params.get("limit") or [default_limit])[0])
                 except ValueError:
-                    limit = 100
-                limit = max(1, min(limit, 200))
+                    limit = 10000 if path == "/api/admin/leads/export" else 100
+                limit = max(1, min(limit, 10000 if path == "/api/admin/leads/export" else 200))
 
                 if status and status not in ("new", "in_progress", "done"):
                     handler.send_json(400, {"error": "Некорректный статус заявки"})
