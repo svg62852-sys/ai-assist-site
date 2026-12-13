@@ -34,6 +34,12 @@ try:
     AI_TIMEOUT_SECONDS = max(5, min(60, int(os.getenv("AI_TIMEOUT_SECONDS", "25"))))
 except ValueError:
     AI_TIMEOUT_SECONDS = 25
+try:
+    DATA_RETENTION_MONTHS = max(1, min(60, int(os.getenv("DATA_RETENTION_MONTHS", "12"))))
+except ValueError:
+    DATA_RETENTION_MONTHS = 12
+RETENTION_LOCK = threading.Lock()
+LAST_RETENTION_CLEANUP = 0.0
 PORT = int(os.getenv("PORT", "8000"))
 CLIENT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 TRACKING_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{12,64}$")
@@ -142,6 +148,34 @@ def ensure_database_schema(conn) -> None:
         """
     )
     ADMIN.ensure_schema(conn)
+
+
+def maybe_cleanup_expired_data() -> None:
+    """Delete old leads and usage counters according to the configured retention period."""
+    global LAST_RETENTION_CLEANUP
+    now = time.monotonic()
+    if now - LAST_RETENTION_CLEANUP < 24 * 60 * 60:
+        return
+    with RETENTION_LOCK:
+        now = time.monotonic()
+        if now - LAST_RETENTION_CLEANUP < 24 * 60 * 60:
+            return
+        try:
+            with db_connect() as conn:
+                conn.execute(
+                    "DELETE FROM ai_assist_leads WHERE created_at < NOW() - (%s * INTERVAL '1 month')",
+                    (DATA_RETENTION_MONTHS,),
+                )
+                conn.execute(
+                    "DELETE FROM ai_assist_usage_events WHERE created_at < NOW() - (%s * INTERVAL '1 month')",
+                    (DATA_RETENTION_MONTHS,),
+                )
+                conn.execute("DELETE FROM ai_assist_admin_sessions WHERE expires_at <= NOW()")
+            print(f"Data retention cleanup completed: {DATA_RETENTION_MONTHS} months.")
+        except Exception as exc:
+            print("Data retention cleanup failed:", repr(exc))
+        finally:
+            LAST_RETENTION_CLEANUP = time.monotonic()
 
 
 def init_database() -> bool:
@@ -427,6 +461,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        maybe_cleanup_expired_data()
         parsed = urlparse(self.path)
 
         if parsed.path == "/admin" or parsed.path == "/admin/":
@@ -521,6 +556,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):
+        maybe_cleanup_expired_data()
         data = self.read_json()
         origin = self.headers.get("Origin")
 
