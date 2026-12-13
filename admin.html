@@ -111,6 +111,7 @@
             <div class="field"><label for="client-setup-fee">Разовая стоимость подключения, BYN</label><input id="client-setup-fee" type="number" min="0" max="9999999.99" step="0.01" value="0"></div>
             <div class="field"><label for="client-monthly-fee">Ежемесячная стоимость, BYN</label><input id="client-monthly-fee" type="number" min="0" max="9999999.99" step="0.01" value="0"></div>
             <div class="field"><label for="client-monthly-limit">Лимит AI-сообщений в месяц</label><input id="client-monthly-limit" type="number" min="0" max="10000000" step="1" value="0"><div class="hint">0 — без ограничений. При достижении лимита новые запросы к AI блокируются до следующего месяца.</div></div>
+            <div class="field"><label for="client-telegram-chat-id">Telegram Chat ID для заявок</label><input id="client-telegram-chat-id" inputmode="numeric" maxlength="30" placeholder="Например, 123456789"><div class="hint">Оставь пустым, если уведомления не нужны. Для отправки также потребуется настроить TELEGRAM_BOT_TOKEN в Render.</div></div>
             <div class="field full"><label for="client-internal-note">Внутренняя заметка по клиенту</label><textarea id="client-internal-note" maxlength="1000" placeholder="Например: предпочитает связь в Telegram, согласовать обновление прайса."></textarea></div>
             <div class="field full"><label for="client-prompt">Инструкция AI-консультанту *</label><textarea id="client-prompt" class="prompt" maxlength="12000" required placeholder="Кто ты, информация о компании, услуги, точные цены, график работы и правила ответов."></textarea><div class="hint">Указывай проверенные данные. Не добавляй пароли, ключи API или другую секретную информацию.</div></div>
           </div>
@@ -324,6 +325,7 @@ function editClient(client) {
   $('client-setup-fee').value = client?.setup_fee_byn ?? '0';
   $('client-monthly-fee').value = client?.monthly_fee_byn ?? '0';
   $('client-monthly-limit').value = client?.monthly_message_limit ?? '0';
+  $('client-telegram-chat-id').value = client?.telegram_chat_id || '';
   $('client-internal-note').value = client?.internal_note || '';
   $('save-message').textContent = '';
   $('save-message').className = 'error';
@@ -375,6 +377,7 @@ $('client-form').addEventListener('submit', async event => {
     setup_fee_byn:$('client-setup-fee').value,
     monthly_fee_byn:$('client-monthly-fee').value,
     monthly_message_limit:$('client-monthly-limit').value,
+    telegram_chat_id:$('client-telegram-chat-id').value.trim(),
     internal_note:$('client-internal-note').value.trim()
   };
   try {
