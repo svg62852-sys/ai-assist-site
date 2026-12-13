@@ -1,0 +1,5 @@
+# Do not commit visitor lead data
+leads.txt
+leads_data/
+# Local secrets
+.env
