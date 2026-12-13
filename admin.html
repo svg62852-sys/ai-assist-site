@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>AI-Assist — Администрирование</title>
+<style>
+:root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#182230;background:#f5f7fb;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0;min-height:100vh}button,input,textarea,select{font:inherit}button{cursor:pointer}
+.hidden{display:none!important}.muted{color:#667085}.small{font-size:12px}.login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 12% 15%,#e4edff,transparent 34%),#f5f7fb}
+.login-card{width:min(420px,100%);background:white;border:1px solid #e4e7ec;border-radius:18px;padding:30px;box-shadow:0 18px 55px #10182812}
+.brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:18px}.mark{height:36px;width:36px;border-radius:10px;background:#172033;color:white;display:grid;place-items:center;font-weight:900}
+.login-card h1{font-size:25px;margin:22px 0 7px;letter-spacing:-.04em}.login-card p{font-size:14px;color:#667085;line-height:1.55;margin:0 0 22px}
+.field{display:grid;gap:7px}.field label{font-size:13px;font-weight:700;color:#344054}.field input,.field textarea{width:100%;border:1px solid #d0d5dd;border-radius:9px;padding:11px 12px;background:#fff;color:#182230;min-width:0}.field textarea{resize:vertical;min-height:85px;line-height:1.5}.field textarea.prompt{min-height:230px}.field input:focus,.field textarea:focus{outline:3px solid #dbeafe;border-color:#528bff}
+.btn{border:1px solid #d0d5dd;background:white;color:#344054;border-radius:9px;padding:10px 14px;font-weight:700}.btn.primary{background:#1d4ed8;border-color:#1d4ed8;color:white}.btn.dark{background:#172033;border-color:#172033;color:white}.btn:disabled{opacity:.55;cursor:not-allowed}
+.login-card .btn{width:100%;margin-top:17px;padding:12px}.error{color:#b42318;font-size:13px;margin-top:9px;min-height:18px}.success{color:#067647;font-size:13px;margin-top:9px;min-height:18px}
+.shell{min-height:100vh;display:grid;grid-template-columns:245px 1fr}.sidebar{background:#111827;color:white;padding:24px 16px;display:flex;flex-direction:column;gap:28px}.sidebar .brand{padding:0 9px}.sidebar .mark{background:white;color:#111827}
+.nav{display:grid;gap:6px}.nav button{border:0;text-align:left;border-radius:10px;padding:12px 13px;color:#cbd5e1;background:transparent}.nav button.active,.nav button:hover{background:#253247;color:white}.nav button span{margin-right:10px}.sidebar-foot{margin-top:auto;padding:8px 10px;color:#9ca3af;font-size:12px}
+.main{min-width:0;padding:30px clamp(16px,4vw,46px) 50px}.topbar{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:28px}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:11px;color:#667085;font-weight:800}.topbar h1{font-size:28px;margin:5px 0 0;letter-spacing:-.04em}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.stat,.panel,.client-card{background:white;border:1px solid #e4e7ec;border-radius:14px}.stat{padding:19px}.stat-label{font-size:13px;color:#667085}.stat-value{font-size:30px;font-weight:800;letter-spacing:-.04em;margin-top:7px}.panel{padding:19px;margin-top:17px;min-width:0}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:13px;margin-bottom:15px}.panel h2{font-size:17px;margin:0}.section-title{font-size:20px;margin:0 0 6px}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.client-card{padding:16px;min-width:0}.client-card h3{font-size:15px;margin:0;overflow-wrap:anywhere}.client-card p{font-size:12px;color:#667085;line-height:1.5;overflow-wrap:anywhere}.client-top{display:flex;align-items:center;gap:10px}.swatch{height:12px;width:12px;border-radius:50%;flex:none}.client-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:13px}.pill{display:inline-block;padding:4px 9px;border-radius:99px;background:#ecfdf3;color:#027a48;font-size:11px;font-weight:800}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:620px}th,td{padding:12px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #eaecf0;font-size:13px}th{background:#fafafa;color:#667085;font-weight:700}td{overflow-wrap:anywhere}.empty{padding:27px;text-align:center;color:#667085;border:1px dashed #d0d5dd;border-radius:12px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.field.full{grid-column:1/-1}.hint{font-size:12px;color:#667085;line-height:1.5}.form-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:17px}.snippet{background:#101828;color:#e6edf7;border-radius:10px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}.notice{padding:12px 14px;border-radius:10px;background:#eff8ff;color:#175cd3;font-size:13px;margin-bottom:14px}.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+@media(max-width:820px){.shell{grid-template-columns:1fr}.sidebar{padding:12px;gap:11px}.sidebar .brand{padding:3px 7px}.nav{display:flex;overflow:auto}.nav button{white-space:nowrap;padding:10px}.sidebar-foot{display:none}.main{padding:22px 14px 35px}.grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr}.topbar h1{font-size:23px}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}}
+</style>
+</head>
+<body>
+<section id="login" class="login-wrap">
+  <form id="login-form" class="login-card">
+    <div class="brand" style="color:#182230"><span class="mark">A</span> AI-Assist</div>
+    <h1>Панель управления</h1>
+    <p>Войдите, чтобы управлять компаниями, AI-консультантами и заявками клиентов.</p>
+    <div class="field"><label for="password">Пароль администратора</label><input id="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn primary" type="submit">Войти</button>
+    <div id="login-error" class="error" role="alert"></div>
+  </form>
+</section>
+
+<div id="app" class="shell hidden">
+  <aside class="sidebar">
+    <div class="brand"><span class="mark">A</span> AI-Assist</div>
+    <nav class="nav" aria-label="Навигация">
+      <button class="active" data-view="overview"><span>▦</span>Обзор</button>
+      <button data-view="clients"><span>▣</span>Компании</button>
+      <button data-view="leads"><span>☷</span>Заявки</button>
+    </nav>
+    <div class="sidebar-foot">Административная система<br>AI-Assist · Workspace</div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div><div class="eyebrow">AI-Assist / Workspace</div><h1 id="page-title">Обзор</h1></div>
+      <button id="logout" class="btn">Выйти</button>
+    </header>
+
+    <section id="view-overview">
+      <div class="grid">
+        <div class="stat"><div class="stat-label">Активные компании</div><div id="stat-clients" class="stat-value">—</div></div>
+        <div class="stat"><div class="stat-label">Всего заявок</div><div id="stat-leads" class="stat-value">—</div></div>
+        <div class="stat"><div class="stat-label">Заявки за 30 дней</div><div id="stat-recent" class="stat-value">—</div></div>
+      </div>
+      <div class="panel"><div class="panel-head"><h2>Последние заявки</h2><button class="btn" data-go="leads">Все заявки</button></div><div id="recent-leads"></div></div>
+      <div class="panel"><div class="panel-head"><h2>Компании</h2><button class="btn" data-go="clients">Все компании</button></div><div id="recent-clients" class="cards"></div></div>
+    </section>
+
+    <section id="view-clients" class="hidden">
+      <div class="panel-head"><div><h2 class="section-title">Компании</h2><div class="muted small">Собственные настройки AI, оформление и разрешённые домены для каждой компании.</div></div><button id="new-client" class="btn primary">＋ Добавить компанию</button></div>
+      <div id="clients-list" class="cards"></div>
+    </section>
+
+    <section id="view-editor" class="hidden">
+      <div class="panel">
+        <div class="panel-head"><div><h2 id="editor-title">Новая компания</h2><div class="hint">Настрой данные, которые будет использовать консультант.</div></div><button id="back" class="btn">← К компаниям</button></div>
+        <form id="client-form">
+          <input id="client-id" type="hidden">
+          <div class="form-grid">
+            <div class="field"><label for="client-name">Название компании *</label><input id="client-name" maxlength="100" required placeholder="Например, Автостудия Грань"></div>
+            <div class="field"><label for="client-subtitle">Подзаголовок виджета</label><input id="client-subtitle" maxlength="200" placeholder="Ответим на ваши вопросы"></div>
+            <div class="field full"><label for="client-greeting">Приветствие</label><textarea id="client-greeting" maxlength="500" placeholder="Здравствуйте! Чем могу помочь?"></textarea></div>
+            <div class="field"><label for="client-color">Цвет кнопки и чата</label><input id="client-color" type="color" value="#111827"></div>
+            <div class="field"><label for="client-origins">Разрешённые домены</label><textarea id="client-origins" placeholder="https://example.by&#10;https://www.example.by"></textarea><div class="hint">Один адрес сайта в строке. Не добавляй путь страницы. Используй https://.</div></div>
+            <div class="field full"><label for="client-prompt">Инструкция AI-консультанту *</label><textarea id="client-prompt" class="prompt" maxlength="12000" required placeholder="Кто ты, информация о компании, услуги, точные цены, график работы и правила ответов."></textarea><div class="hint">Указывай проверенные данные. Не добавляй пароли, ключи API или другую секретную информацию.</div></div>
+          </div>
+          <div class="form-actions"><button class="btn primary" type="submit">Сохранить компанию</button><button id="cancel" class="btn" type="button">Отмена</button></div>
+          <div id="save-message" class="error" role="status"></div>
+        </form>
+      </div>
+      <div id="snippet-panel" class="panel hidden">
+        <h2>Код для установки на сайт</h2>
+        <p class="hint">Сначала внеси домен сайта в список разрешённых. Затем добавь этот код перед закрывающим тегом &lt;/body&gt; на сайте компании.</p>
+        <div id="snippet" class="snippet"></div>
+        <div class="form-actions"><button id="copy-snippet" class="btn">Скопировать код</button></div>
+      </div>
+    </section>
+
+    <section id="view-leads" class="hidden">
+      <div class="panel-head"><div><h2 class="section-title">Заявки</h2><div class="muted small">Заявки, собранные виджетами AI-Assist.</div></div><div class="toolbar"><label class="small muted" for="lead-filter">Компания</label><select id="lead-filter" class="btn"><option value="">Все компании</option></select><button id="refresh-leads" class="btn">Обновить</button></div></div>
+      <div class="panel"><div id="leads-list"></div></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let clients = [];
+let currentView = 'overview';
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    credentials: 'same-origin',
+    ...options,
+    headers: {'Content-Type':'application/json', ...(options.headers || {})}
+  });
+  let data = {};
+  try { data = await response.json(); } catch (_) {}
+  if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+  return data;
+}
+function date(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('ru-RU');
+}
+function showLogin() { $('login').classList.remove('hidden'); $('app').classList.add('hidden'); }
+function showApp() { $('login').classList.add('hidden'); $('app').classList.remove('hidden'); }
+function setView(view) {
+  currentView = view;
+  document.querySelectorAll('.nav [data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  ['overview','clients','leads','editor'].forEach(v => $('view-' + v).classList.toggle('hidden', v !== view));
+  $('page-title').textContent = ({overview:'Обзор',clients:'Компании',leads:'Заявки',editor:'Настройки компании'})[view] || 'AI-Assist';
+  if (view === 'leads') loadLeads();
+  if (view === 'clients') renderClients();
+}
+function leadTable(rows) {
+  if (!rows.length) return '<div class="empty">Заявок пока нет.</div>';
+  return '<div class="table-wrap"><table><thead><tr><th>Дата</th><th>Компания</th><th>Имя</th><th>Контакт</th><th>Источник</th></tr></thead><tbody>' +
+    rows.map(x => '<tr><td>' + esc(date(x.created_at)) + '</td><td>' + esc(x.company) + '<div class="muted small">' + esc(x.client_id) + '</div></td><td>' + esc(x.name) + '</td><td>' + esc(x.contact) + '</td><td>' + esc(x.source_origin || '—') + '</td></tr>').join('') +
+    '</tbody></table></div>';
+}
+function clientCards(rows, compact = false) {
+  if (!rows.length) return '<div class="empty">Компаний пока нет. Добавь первую компанию.</div>';
+  return rows.map(c => '<article class="client-card"><div class="client-top"><span class="swatch" style="background:' + esc(c.theme_color) + '"></span><h3>' + esc(c.name) + '</h3></div><p>' + esc(c.subtitle || 'AI-консультант') + '</p><p>ID: <strong>' + esc(c.client_id) + '</strong></p><div class="client-actions"><span class="pill">' + (c.allowed_origins || []).length + ' доменов</span><button class="btn" data-edit="' + esc(c.client_id) + '">' + (compact ? 'Настроить' : 'Редактировать') + '</button></div></article>').join('');
+}
+function renderClients() {
+  $('clients-list').innerHTML = clientCards(clients);
+}
+function updateLeadFilter() {
+  const select = $('lead-filter');
+  const previous = select.value;
+  select.innerHTML = '<option value="">Все компании</option>' + clients.map(c => '<option value="' + esc(c.client_id) + '">' + esc(c.name) + '</option>').join('');
+  select.value = previous;
+}
+async function loadDashboard() {
+  const [stats, companyData, leadData] = await Promise.all([
+    api('/api/admin/stats'), api('/api/admin/clients'), api('/api/admin/leads?limit=8')
+  ]);
+  clients = companyData.clients || [];
+  $('stat-clients').textContent = stats.clients ?? 0;
+  $('stat-leads').textContent = stats.leads ?? 0;
+  $('stat-recent').textContent = stats.leads_30_days ?? 0;
+  $('recent-leads').innerHTML = leadTable(leadData.leads || []);
+  $('recent-clients').innerHTML = clientCards(clients.slice(0,4), true);
+  renderClients();
+  updateLeadFilter();
+}
+async function loadLeads() {
+  try {
+    const id = $('lead-filter').value;
+    const result = await api('/api/admin/leads?limit=200' + (id ? '&client_id=' + encodeURIComponent(id) : ''));
+    $('leads-list').innerHTML = leadTable(result.leads || []);
+  } catch (e) { $('leads-list').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
+}
+function editClient(client) {
+  $('client-form').reset();
+  $('client-id').value = client?.client_id || '';
+  $('editor-title').textContent = client ? 'Редактирование компании' : 'Новая компания';
+  $('client-name').value = client?.name || '';
+  $('client-subtitle').value = client?.subtitle || '';
+  $('client-greeting').value = client?.greeting || '';
+  $('client-color').value = client?.theme_color || '#111827';
+  $('client-origins').value = (client?.allowed_origins || []).join('\n');
+  $('client-prompt').value = client?.system_prompt || '';
+  $('save-message').textContent = '';
+  $('save-message').className = 'error';
+  $('snippet-panel').classList.add('hidden');
+  setView('editor');
+}
+async function boot() {
+  try {
+    const state = await api('/api/admin/me');
+    if (!state.authenticated) { showLogin(); return; }
+    showApp();
+    await loadDashboard();
+  } catch (_) { showLogin(); }
+}
+document.querySelectorAll('.nav [data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => setView(b.dataset.go)));
+$('login-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  $('login-error').textContent = '';
+  try {
+    await api('/api/admin/login', {method:'POST', body:JSON.stringify({password:$('password').value})});
+    $('password').value = '';
+    await boot();
+  } catch (e) { $('login-error').textContent = e.message; }
+});
+$('logout').addEventListener('click', async () => {
+  try { await api('/api/admin/logout', {method:'POST', body:'{}'}); } catch (_) {}
+  showLogin();
+});
+$('new-client').addEventListener('click', () => editClient(null));
+$('back').addEventListener('click', () => setView('clients'));
+$('cancel').addEventListener('click', () => setView('clients'));
+$('client-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  $('save-message').textContent = 'Сохраняем…';
+  $('save-message').className = 'hint';
+  const payload = {
+    client_id:$('client-id').value,
+    name:$('client-name').value.trim(),
+    subtitle:$('client-subtitle').value.trim(),
+    greeting:$('client-greeting').value.trim(),
+    theme_color:$('client-color').value,
+    allowed_origins:$('client-origins').value.split('\n').map(x => x.trim()).filter(Boolean),
+    system_prompt:$('client-prompt').value.trim()
+  };
+  try {
+    const result = await api('/api/admin/clients/save', {method:'POST', body:JSON.stringify(payload)});
+    $('client-id').value = result.client_id;
+    $('snippet').textContent = result.widget_script;
+    $('snippet-panel').classList.remove('hidden');
+    $('save-message').textContent = 'Компания сохранена. ID: ' + result.client_id;
+    $('save-message').className = 'success';
+    $('editor-title').textContent = 'Компания сохранена';
+    await loadDashboard();
+  } catch (e) {
+    $('save-message').textContent = e.message;
+    $('save-message').className = 'error';
+  }
+});
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-edit]');
+  if (!button) return;
+  const client = clients.find(c => c.client_id === button.dataset.edit);
+  if (client) editClient(client);
+});
+$('refresh-leads').addEventListener('click', loadLeads);
+$('lead-filter').addEventListener('change', loadLeads);
+$('copy-snippet').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('snippet').textContent);
+    $('copy-snippet').textContent = 'Скопировано';
+  } catch (_) { $('copy-snippet').textContent = 'Не удалось скопировать'; }
+});
+boot();
+</script>
+</body>
+</html>
