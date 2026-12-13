@@ -21,6 +21,11 @@
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.stat,.panel,.client-card{background:white;border:1px solid #e4e7ec;border-radius:14px}.stat{padding:19px}.stat-label{font-size:13px;color:#667085}.stat-value{font-size:30px;font-weight:800;letter-spacing:-.04em;margin-top:7px}.panel{padding:19px;margin-top:17px;min-width:0}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:13px;margin-bottom:15px}.panel h2{font-size:17px;margin:0}.section-title{font-size:20px;margin:0 0 6px}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.client-card{padding:16px;min-width:0}.client-card h3{font-size:15px;margin:0;overflow-wrap:anywhere}.client-card p{font-size:12px;color:#667085;line-height:1.5;overflow-wrap:anywhere}.client-top{display:flex;align-items:center;gap:10px}.swatch{height:12px;width:12px;border-radius:50%;flex:none}.client-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:13px}.pill{display:inline-block;padding:4px 9px;border-radius:99px;background:#ecfdf3;color:#027a48;font-size:11px;font-weight:800}
 .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:620px}th,td{padding:12px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #eaecf0;font-size:13px}th{background:#fafafa;color:#667085;font-weight:700}td{overflow-wrap:anywhere}.empty{padding:27px;text-align:center;color:#667085;border:1px dashed #d0d5dd;border-radius:12px}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.field.full{grid-column:1/-1}.hint{font-size:12px;color:#667085;line-height:1.5}.form-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:17px}.snippet{background:#101828;color:#e6edf7;border-radius:10px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}.notice{padding:12px 14px;border-radius:10px;background:#eff8ff;color:#175cd3;font-size:13px;margin-bottom:14px}.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.toolbar input,.toolbar select{border:1px solid #d0d5dd;border-radius:9px;padding:10px 11px;background:white;color:#344054;min-height:40px}
+.lead-status{border:1px solid #d0d5dd;border-radius:8px;padding:7px;background:white;min-width:130px}
+.lead-note{width:190px;min-height:58px;border:1px solid #d0d5dd;border-radius:8px;padding:8px;font:12px/1.45 inherit;resize:vertical}
+.lead-save{white-space:nowrap}
+
 @media(max-width:820px){.shell{grid-template-columns:1fr}.sidebar{padding:12px;gap:11px}.sidebar .brand{padding:3px 7px}.nav{display:flex;overflow:auto}.nav button{white-space:nowrap;padding:10px}.sidebar-foot{display:none}.main{padding:22px 14px 35px}.grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr}.topbar h1{font-size:23px}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}}
 </style>
 </head>
@@ -93,8 +98,26 @@
     </section>
 
     <section id="view-leads" class="hidden">
-      <div class="panel-head"><div><h2 class="section-title">Заявки</h2><div class="muted small">Заявки, собранные виджетами AI-Assist.</div></div><div class="toolbar"><label class="small muted" for="lead-filter">Компания</label><select id="lead-filter" class="btn"><option value="">Все компании</option></select><button id="refresh-leads" class="btn">Обновить</button></div></div>
-      <div class="panel"><div id="leads-list"></div></div>
+      <div class="panel-head"><div><h2 class="section-title">Заявки</h2><div class="muted small">Поиск, статусы и заметки по обращениям клиентов.</div></div></div>
+      <div class="panel">
+        <div class="toolbar" style="margin-bottom:14px">
+          <label class="small muted" for="lead-search">Поиск</label>
+          <input id="lead-search" type="search" maxlength="120" placeholder="Имя, контакт или компания">
+          <button id="search-leads" class="btn">Найти</button>
+          <label class="small muted" for="lead-status-filter">Статус</label>
+          <select id="lead-status-filter">
+            <option value="">Все статусы</option>
+            <option value="new">Новая</option>
+            <option value="in_progress">В работе</option>
+            <option value="done">Завершена</option>
+          </select>
+          <label class="small muted" for="lead-filter">Компания</label>
+          <select id="lead-filter"><option value="">Все компании</option></select>
+          <button id="refresh-leads" class="btn">Обновить</button>
+          <button id="export-leads" class="btn primary">Экспорт CSV</button>
+        </div>
+        <div id="leads-list"></div>
+      </div>
     </section>
   </main>
 </div>
@@ -165,12 +188,35 @@ async function loadDashboard() {
   renderClients();
   updateLeadFilter();
 }
+function statusLabel(value) {
+  return ({new:'Новая',in_progress:'В работе',done:'Завершена'})[value] || 'Новая';
+}
+function managedLeadTable(rows) {
+  if (!rows.length) return '<div class="empty">Заявок по заданным условиям не найдено.</div>';
+  return '<div class="table-wrap"><table><thead><tr><th>Дата</th><th>Компания</th><th>Имя и контакт</th><th>Статус</th><th>Заметка менеджера</th><th>Действие</th></tr></thead><tbody>' +
+    rows.map(x => '<tr data-lead-row="' + esc(x.id) + '">' +
+      '<td>' + esc(date(x.created_at)) + '<div class="muted small">#' + esc(x.id) + '</div></td>' +
+      '<td>' + esc(x.company) + '<div class="muted small">' + esc(x.client_id) + '</div></td>' +
+      '<td><strong>' + esc(x.name) + '</strong><div>' + esc(x.contact) + '</div><div class="muted small">' + esc(x.source_origin || '') + '</div></td>' +
+      '<td><select class="lead-status" data-lead-status aria-label="Статус заявки"><option value="new"' + (x.status === 'new' ? ' selected' : '') + '>Новая</option><option value="in_progress"' + (x.status === 'in_progress' ? ' selected' : '') + '>В работе</option><option value="done"' + (x.status === 'done' ? ' selected' : '') + '>Завершена</option></select></td>' +
+      '<td><textarea class="lead-note" data-lead-note maxlength="1000" aria-label="Заметка менеджера" placeholder="Например: перезвонить после 17:00">' + esc(x.manager_note || '') + '</textarea></td>' +
+      '<td><button class="btn lead-save" data-save-lead="' + esc(x.id) + '">Сохранить</button></td>' +
+    '</tr>').join('') + '</tbody></table></div>';
+}
 async function loadLeads() {
   try {
-    const id = $('lead-filter').value;
-    const result = await api('/api/admin/leads?limit=200' + (id ? '&client_id=' + encodeURIComponent(id) : ''));
-    $('leads-list').innerHTML = leadTable(result.leads || []);
-  } catch (e) { $('leads-list').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
+    const params = new URLSearchParams({limit:'200'});
+    const clientId = $('lead-filter').value;
+    const status = $('lead-status-filter').value;
+    const search = $('lead-search').value.trim();
+    if (clientId) params.set('client_id', clientId);
+    if (status) params.set('status', status);
+    if (search) params.set('q', search);
+    const result = await api('/api/admin/leads?' + params.toString());
+    $('leads-list').innerHTML = managedLeadTable(result.leads || []);
+  } catch (e) {
+    $('leads-list').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+  }
 }
 function editClient(client) {
   $('client-form').reset();
@@ -247,7 +293,44 @@ document.addEventListener('click', event => {
   if (client) editClient(client);
 });
 $('refresh-leads').addEventListener('click', loadLeads);
+$('search-leads').addEventListener('click', loadLeads);
+$('lead-search').addEventListener('keydown', event => { if (event.key === 'Enter') loadLeads(); });
 $('lead-filter').addEventListener('change', loadLeads);
+$('lead-status-filter').addEventListener('change', loadLeads);
+$('export-leads').addEventListener('click', () => {
+  const params = new URLSearchParams();
+  const clientId = $('lead-filter').value;
+  const status = $('lead-status-filter').value;
+  const search = $('lead-search').value.trim();
+  if (clientId) params.set('client_id', clientId);
+  if (status) params.set('status', status);
+  if (search) params.set('q', search);
+  window.location.href = '/api/admin/leads/export?' + params.toString();
+});
+$('leads-list').addEventListener('click', async event => {
+  const button = event.target.closest('[data-save-lead]');
+  if (!button) return;
+  const row = button.closest('[data-lead-row]');
+  if (!row) return;
+  button.disabled = true;
+  button.textContent = 'Сохраняем…';
+  try {
+    await api('/api/admin/leads/update', {
+      method:'POST',
+      body:JSON.stringify({
+        id:Number(button.dataset.saveLead),
+        status:row.querySelector('[data-lead-status]').value,
+        manager_note:row.querySelector('[data-lead-note]').value
+      })
+    });
+    button.textContent = 'Сохранено';
+  } catch (error) {
+    button.textContent = 'Ошибка';
+    window.alert(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
 $('copy-snippet').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText($('snippet').textContent);
