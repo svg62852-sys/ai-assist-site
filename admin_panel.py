@@ -791,4 +791,30 @@ class AdminPanel:
                 handler.send_json(503, {"error": "Не удалось сохранить изменения заявки"})
             return
 
+        if path == "/api/admin/leads/delete":
+            if not self._require_admin(handler):
+                return
+            try:
+                lead_id = int(data.get("id", 0))
+            except (TypeError, ValueError):
+                handler.send_json(400, {"error": "Некорректный ID заявки"})
+                return
+            if lead_id < 1:
+                handler.send_json(400, {"error": "Некорректный ID заявки"})
+                return
+            try:
+                with self.db_connect() as conn:
+                    row = conn.execute(
+                        "DELETE FROM ai_assist_leads WHERE id = %s RETURNING id",
+                        (lead_id,),
+                    ).fetchone()
+                if not row:
+                    handler.send_json(404, {"error": "Заявка не найдена"})
+                    return
+                handler.send_json(200, {"status": "ok", "id": lead_id})
+            except Exception as exc:
+                print("Admin lead deletion failed:", repr(exc))
+                handler.send_json(503, {"error": "Не удалось удалить заявку"})
+            return
+
         handler.send_json(404, {"error": "Неизвестное действие администратора"})
