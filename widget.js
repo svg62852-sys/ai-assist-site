@@ -46,7 +46,7 @@
       @media(prefers-reduced-motion:reduce){#aaw-launcher,#aaw-panel{transition:none!important}#aaw-launcher:hover{transform:none}}
     
 /* Client widget: neutral canvas, clear messages and simple controls. */
-#ai-assist-widget-root{--aaw-paper:#fffdf8;--aaw-ink:#20251f;--aaw-muted:#5d685e;--aaw-green:#315b43;--aaw-orange:#c95639;color-scheme:light}
+#ai-assist-widget-root{--aaw-paper:#fffdf8;--aaw-ink:#20251f;--aaw-muted:#5d685e;--aaw-green:#315b43;--aaw-orange:#a8442e;color-scheme:light}
 #aaw-launcher{color:#fffdf8;background:var(--aaw-color,#315b43);border:1px solid rgba(32,37,31,.12);border-radius:10px;padding:13px 17px;box-shadow:0 6px 18px rgba(32,37,31,.18);letter-spacing:-.01em;transition:transform .18s ease,background .18s ease,box-shadow .18s ease}
 #aaw-launcher:hover{transform:translateY(-2px);box-shadow:0 9px 22px rgba(32,37,31,.2)}
 #aaw-panel{color:var(--aaw-ink);border:1px solid #d6d9cf;border-radius:14px;background:var(--aaw-paper);box-shadow:0 20px 55px rgba(32,37,31,.2)}
@@ -67,7 +67,7 @@
 #aaw-lead{background:#f1efe7;border-top-color:#e0e1d9}
 #aaw-lead input{color:#20251f;background:#fffdf8;border:1px solid #cfd5ca;border-radius:8px}
 #aaw-lead input::placeholder{color:#687368}
-#aaw-lead button{color:#fff;background:#c95639;border-radius:8px}
+#aaw-lead button{color:#fff;background:#a8442e;border-radius:8px}
 #aaw-status{color:#315b43}
 #aaw-privacy-note{color:#687368;background:#fffdf8}
 #aaw-privacy-note a{color:#315b43}
