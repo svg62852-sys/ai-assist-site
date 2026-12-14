@@ -108,6 +108,34 @@ class NotificationOutboxTests(unittest.TestCase):
             ("pending", ""),
         )
 
+
+    def test_new_lead_without_telegram_token_is_saved_but_notification_is_blocked(self):
+        connection = FakeConnection(create_lead=True, lead_id=77)
+        with (
+            mock.patch.object(server, "db_connect", return_value=connection),
+            mock.patch.object(server, "ensure_database_schema"),
+            mock.patch.object(server, "TELEGRAM_BOT_TOKEN", ""),
+        ):
+            lead_id, created, notification_status, notification_error = server.save_lead(
+                "company_001",
+                "Example company",
+                "Test visitor",
+                "test-contact",
+                "https://example.com",
+                "submission-hash-no-bot",
+                notification_chat_id="123456789",
+            )
+
+        self.assertEqual(
+            (lead_id, created, notification_status, notification_error),
+            (77, True, "blocked", "telegram_bot_token_not_configured"),
+        )
+        outbox_params = next(
+            params for sql, params in connection.statements
+            if "INSERT INTO ai_assist_notification_outbox" in sql
+        )
+        self.assertEqual(outbox_params[-2:], ("blocked", "telegram_bot_token_not_configured"))
+
     def test_retry_delay_grows_exponentially_and_is_capped(self):
         self.assertEqual(server.notification_retry_delay_seconds(1), 30)
         self.assertEqual(server.notification_retry_delay_seconds(2), 60)
