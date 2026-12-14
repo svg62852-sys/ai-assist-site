@@ -376,7 +376,7 @@ HTML_PAGE = """<!DOCTYPE html>
     }
 
 /* Editorial brand system: warm paper, direct typography, restrained interactions. */
-:root{color-scheme:light;--bg:#f4f1e8;--surface:#fffdf8;--surface-muted:#ebe8de;--ink:#20251f;--ink-secondary:#505c52;--ink-muted:#71786f;--border:#dcded4;--accent:#c95639;--accent-soft:#f7e5dc;--green:#315b43;--green-soft:#e7eee6}
+:root{color-scheme:light;--bg:#f4f1e8;--surface:#fffdf8;--surface-muted:#ebe8de;--ink:#20251f;--ink-secondary:#505c52;--ink-muted:#626a60;--border:#dcded4;--accent:#a8442e;--accent-soft:#f7e5dc;--green:#315b43;--green-soft:#e7eee6}
 html{scroll-behavior:smooth;scroll-padding-top:92px;background:var(--bg)}
 body{background:var(--bg);color:var(--ink);overflow-x:clip}
 body::before{display:none!important}
@@ -391,7 +391,7 @@ header{background:rgba(248,246,239,.94);border-bottom:1px solid #d8d9cf;backdrop
 .btn{min-height:46px;padding:11px 17px;border-radius:9px;font-size:13px;letter-spacing:-.01em;transition:background .18s ease,color .18s ease,border-color .18s ease,transform .18s ease}
 .btn:hover{transform:translateY(-2px)}
 .btn-dark{color:#fffdf8;background:var(--accent);border:1px solid var(--accent);box-shadow:0 5px 0 rgba(96,45,31,.13)}
-.btn-dark:hover{color:#fff;background:#ad452e;border-color:#ad452e;box-shadow:0 7px 0 rgba(96,45,31,.15)}
+.btn-dark:hover{color:#fff;background:#913923;border-color:#913923;box-shadow:0 7px 0 rgba(96,45,31,.15)}
 .btn-outline{color:var(--ink);background:transparent;border:1px solid #bfc5b8}
 .btn-outline:hover{background:var(--green-soft);border-color:var(--green)}
 .btn-lg{min-height:54px;padding:14px 22px;font-size:14px}
@@ -425,9 +425,9 @@ h1{max-width:760px;margin:0 0 23px;color:var(--ink);font-family:Georgia,"Times N
 .p-chip:hover{color:#73321f;background:#f3d7ca;border-color:#e7b7a5;transform:none}
 .demo-input{background:#fffdf8;border-top-color:#e7e4db}
 .demo-input input{color:var(--ink);background:#fff;border-color:#d7dacf;border-radius:8px;min-height:44px}
-.demo-input input::placeholder{color:#7b8278}
+.demo-input input::placeholder{color:#626a60}
 .demo-input input:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(49,91,67,.12)}
-.demo-disclaimer{color:#72786f;font-size:11px}
+.demo-disclaimer{color:#626a60;font-size:11px}
 section.block{padding:clamp(66px,7vw,100px) 0;border-top:1px solid #d8d9cf}
 .sec-head{max-width:740px;margin-bottom:34px}
 .section-kicker{color:var(--accent);font-size:10px;font-weight:850;letter-spacing:.16em}
@@ -473,10 +473,10 @@ details.faq-item p{max-width:740px;color:var(--ink-secondary);font-size:14px;lin
 .cta-banner p{color:#e3eadf;line-height:1.75}
 .inline-form{gap:11px}
 .inline-form input{min-height:48px;color:var(--ink);background:#fffdf8;border:1px solid #d5dacd;border-radius:8px}
-.inline-form input::placeholder{color:#737a70}
+.inline-form input::placeholder{color:#626a60}
 .inline-form input:focus{outline:3px solid rgba(255,253,248,.35);border-color:#fffdf8}
 .inline-form button{min-height:49px;color:#fff;background:var(--accent);border-radius:8px;box-shadow:none}
-.inline-form button:hover{background:#ad452e;transform:translateY(-1px)}
+.inline-form button:hover{background:#913923;transform:translateY(-1px)}
 .form-note{color:#e2e9df!important}
 #inline-status{color:#fff3d4}
 footer{padding:32px 0 44px;color:#677066;border-top-color:#d8d9cf}
@@ -492,7 +492,7 @@ footer a{color:var(--green)!important;text-underline-offset:3px}
 .d-msg.user{color:#fff;background:var(--green)}
 .lead-box{background:#f0eee7;border-top-color:#dcded4}
 .lead-box input{color:var(--ink);background:#fffdf8;border-color:#d1d7cc;border-radius:8px}
-.lead-box input::placeholder{color:#737a70}
+.lead-box input::placeholder{color:#626a60}
 .lead-box button{color:#fff;background:var(--accent);border-radius:8px}
 .demo-input input:focus-visible,.btn:focus-visible,.p-chip:focus-visible,.niche-tab:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #315b43;outline-offset:3px}
 @media(max-width:1080px){.hero{grid-template-columns:minmax(0,1fr) minmax(340px,.94fr);gap:28px}}
