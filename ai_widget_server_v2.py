@@ -52,6 +52,10 @@ TRACKING_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{12,64}$")
 MAX_BODY_BYTES = 20_000
 RATE_LIMIT_BUCKETS: dict[str, list[float]] = {}
 RATE_LIMIT_LOCK = threading.Lock()
+NOTIFICATION_POLL_SECONDS = 5
+NOTIFICATION_BATCH_SIZE = 10
+NOTIFICATION_MAX_ATTEMPTS = 8
+NOTIFICATION_WORKER_STOP = threading.Event()
 
 
 def load_clients() -> dict:
@@ -154,6 +158,32 @@ def ensure_database_schema(conn) -> None:
     )
     conn.execute(
         """
+        CREATE TABLE IF NOT EXISTS ai_assist_notification_outbox (
+            id BIGSERIAL PRIMARY KEY,
+            lead_id BIGINT NOT NULL REFERENCES ai_assist_leads(id) ON DELETE CASCADE,
+            client_id VARCHAR(64) NOT NULL,
+            channel VARCHAR(20) NOT NULL DEFAULT 'telegram',
+            recipient VARCHAR(30) NOT NULL DEFAULT '',
+            status VARCHAR(20) NOT NULL DEFAULT 'pending',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            locked_at TIMESTAMPTZ,
+            sent_at TIMESTAMPTZ,
+            last_error VARCHAR(100) NOT NULL DEFAULT '',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            UNIQUE (lead_id, channel)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_ai_assist_notification_outbox_due
+        ON ai_assist_notification_outbox (status, next_attempt_at, id)
+        """
+    )
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS ai_assist_rate_limits (
             bucket VARCHAR(40) NOT NULL,
             key_hash CHAR(64) NOT NULL,
@@ -239,6 +269,7 @@ def maybe_cleanup_expired_data() -> None:
 SYSTEM_REQUIRED_TABLES = (
     "ai_assist_clients",
     "ai_assist_leads",
+    "ai_assist_notification_outbox",
     "ai_assist_usage_events",
     "ai_assist_admin_sessions",
     "ai_assist_admin_audit_logs",
@@ -280,6 +311,7 @@ def build_admin_system_status(
         "notifications": {
             "telegram_bot_configured": telegram_configured,
             "fallback_chat_configured": fallback_chat_configured,
+            "queue_table_ready": tables["ai_assist_notification_outbox"],
         },
         "rate_limits": {
             "storage": "postgresql",
@@ -318,8 +350,9 @@ def save_lead(
     contact: str,
     origin: str | None,
     submission_id: str,
+    notification_chat_id: str = "",
 ) -> tuple[int, bool]:
-    """Persist one lead idempotently. Returns (lead ID, whether a new row was created)."""
+    """Persist a lead and its Telegram outbox row atomically."""
     with db_connect() as conn:
         # Also ensure schema here: Neon Free can wake from idle after app startup.
         ensure_database_schema(conn)
@@ -337,7 +370,20 @@ def save_lead(
             ),
         ).fetchone()
         if row:
-            return int(row[0]), True
+            lead_id = int(row[0])
+            # This insert shares the lead transaction: a new lead cannot be
+            # committed without also recording its notification work item.
+            conn.execute(
+                """
+                INSERT INTO ai_assist_notification_outbox
+                    (lead_id, client_id, channel, recipient, status)
+                VALUES (%s, %s, 'telegram', %s, 'pending')
+                ON CONFLICT (lead_id, channel) DO NOTHING
+                """,
+                (lead_id, client_id, str(notification_chat_id or "").strip()[:30]),
+            )
+            return lead_id, True
+
         existing = conn.execute(
             "SELECT id FROM ai_assist_leads WHERE submission_id = %s",
             (submission_id,),
@@ -485,6 +531,162 @@ def send_telegram_notification(chat_id: str, lead_id: int, company: str, name: s
     if not result.get("ok"):
         raise RuntimeError("Telegram API did not confirm message delivery")
     return True
+
+
+def resolve_telegram_chat_id(client_id: str) -> str:
+    """Resolve the current company chat, falling back to the operator chat."""
+    config = CLIENTS.get(client_id) or {}
+    if not isinstance(config, dict):
+        config = {}
+    return str(config.get("telegram_chat_id") or ADMIN_TELEGRAM_CHAT_ID or "").strip()[:30]
+
+
+def notification_retry_delay_seconds(attempts: int) -> int:
+    """Exponential retry delay capped at one hour."""
+    safe_attempts = max(1, min(int(attempts or 1), 16))
+    return min(30 * (2 ** (safe_attempts - 1)), 3600)
+
+
+def telegram_error_label(exc: Exception) -> str:
+    """Return a safe error code; never persist exception text or bot-token URLs."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"telegram_http_error_{int(exc.code)}"
+    if isinstance(exc, urllib.error.URLError):
+        return "telegram_network_error"
+    if isinstance(exc, TimeoutError):
+        return "telegram_timeout"
+    return "telegram_delivery_error"
+
+
+def refresh_blocked_notification_targets() -> None:
+    """Resolve missing chat IDs later without counting configuration gaps as send attempts."""
+    with db_connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, client_id
+            FROM ai_assist_notification_outbox
+            WHERE status IN ('pending', 'blocked')
+              AND recipient = ''
+              AND updated_at <= NOW() - INTERVAL '60 seconds'
+            ORDER BY created_at ASC
+            LIMIT 100
+            """
+        ).fetchall()
+        for notification_id, client_id in rows:
+            recipient = resolve_telegram_chat_id(str(client_id))
+            if recipient:
+                conn.execute(
+                    """
+                    UPDATE ai_assist_notification_outbox
+                    SET recipient = %s, status = 'pending', last_error = '',
+                        next_attempt_at = NOW(), updated_at = NOW()
+                    WHERE id = %s AND status IN ('pending', 'blocked') AND recipient = ''
+                    """,
+                    (recipient, notification_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE ai_assist_notification_outbox
+                    SET status = 'blocked', last_error = 'telegram_recipient_not_configured',
+                        updated_at = NOW()
+                    WHERE id = %s AND status IN ('pending', 'blocked') AND recipient = ''
+                    """,
+                    (notification_id,),
+                )
+
+
+def process_notification_batch(batch_size: int = NOTIFICATION_BATCH_SIZE) -> int:
+    """Claim due notifications safely across multiple app instances and send them."""
+    if not TELEGRAM_BOT_TOKEN or not DATABASE_URL:
+        return 0
+
+    refresh_blocked_notification_targets()
+    with db_connect() as conn:
+        claimed = conn.execute(
+            """
+            WITH due AS (
+                SELECT id
+                FROM ai_assist_notification_outbox
+                WHERE recipient <> ''
+                  AND (
+                    (status = 'pending' AND next_attempt_at <= NOW())
+                    OR
+                    (status = 'processing' AND locked_at < NOW() - INTERVAL '2 minutes')
+                  )
+                ORDER BY next_attempt_at ASC, id ASC
+                FOR UPDATE SKIP LOCKED
+                LIMIT %s
+            )
+            UPDATE ai_assist_notification_outbox AS outbox
+            SET status = 'processing',
+                attempts = outbox.attempts + 1,
+                locked_at = NOW(),
+                updated_at = NOW()
+            FROM due, ai_assist_leads AS lead
+            WHERE outbox.id = due.id
+              AND lead.id = outbox.lead_id
+            RETURNING
+                outbox.id, outbox.lead_id, outbox.client_id, outbox.recipient,
+                outbox.attempts, lead.company, lead.name, lead.contact, lead.source_origin
+            """,
+            (max(1, min(int(batch_size), 50)),),
+        ).fetchall()
+
+    for row in claimed:
+        notification_id, lead_id, client_id, recipient, attempts, company, name, contact, origin = row
+        try:
+            send_telegram_notification(
+                str(recipient), int(lead_id), str(company), str(name), str(contact), origin
+            )
+        except Exception as exc:
+            error_code = telegram_error_label(exc)
+            is_final = int(attempts) >= NOTIFICATION_MAX_ATTEMPTS
+            next_status = "failed" if is_final else "pending"
+            retry_delay = notification_retry_delay_seconds(int(attempts))
+            with db_connect() as conn:
+                conn.execute(
+                    """
+                    UPDATE ai_assist_notification_outbox
+                    SET status = %s,
+                        next_attempt_at = NOW() + (%s * INTERVAL '1 second'),
+                        locked_at = NULL,
+                        last_error = %s,
+                        updated_at = NOW()
+                    WHERE id = %s AND status = 'processing'
+                    """,
+                    (next_status, retry_delay, error_code, notification_id),
+                )
+            print(
+                f"Telegram notification {next_status}: outbox_id={notification_id}, "
+                f"lead_id={lead_id}, error={error_code}"
+            )
+        else:
+            with db_connect() as conn:
+                conn.execute(
+                    """
+                    UPDATE ai_assist_notification_outbox
+                    SET status = 'sent', sent_at = NOW(), locked_at = NULL,
+                        last_error = '', updated_at = NOW()
+                    WHERE id = %s AND status = 'processing'
+                    """,
+                    (notification_id,),
+                )
+            print(f"Telegram notification sent: outbox_id={notification_id}, lead_id={lead_id}")
+
+    return len(claimed)
+
+
+def notification_worker_loop() -> None:
+    """Background delivery loop; the public lead request never waits for Telegram."""
+    print("Telegram notification worker started.")
+    while not NOTIFICATION_WORKER_STOP.is_set():
+        try:
+            process_notification_batch()
+        except Exception as exc:
+            # Do not print exception text: HTTP errors can contain a token-bearing URL.
+            print("Telegram notification worker cycle failed:", type(exc).__name__)
+        NOTIFICATION_WORKER_STOP.wait(NOTIFICATION_POLL_SECONDS)
 
 
 def get_telegram_chats() -> list[dict]:
@@ -677,6 +879,53 @@ class Handler(BaseHTTPRequestHandler):
                 )
             return
 
+        if parsed.path == "/api/admin/notifications":
+            if not ADMIN._require_admin(self):
+                return
+            try:
+                with db_connect() as conn:
+                    summary_rows = conn.execute(
+                        """
+                        SELECT status, COUNT(*)
+                        FROM ai_assist_notification_outbox
+                        GROUP BY status
+                        """
+                    ).fetchall()
+                    rows = conn.execute(
+                        """
+                        SELECT outbox.id, outbox.lead_id, outbox.client_id, lead.company,
+                               outbox.status, outbox.attempts, outbox.last_error,
+                               outbox.created_at, outbox.next_attempt_at, outbox.sent_at
+                        FROM ai_assist_notification_outbox AS outbox
+                        JOIN ai_assist_leads AS lead ON lead.id = outbox.lead_id
+                        ORDER BY outbox.created_at DESC, outbox.id DESC
+                        LIMIT 50
+                        """
+                    ).fetchall()
+                summary = {"pending": 0, "processing": 0, "sent": 0, "failed": 0, "blocked": 0}
+                for status, count in summary_rows:
+                    if status in summary:
+                        summary[status] = int(count)
+                self.send_json(200, {
+                    "summary": summary,
+                    "recent": [{
+                        "id": int(row[0]),
+                        "lead_id": int(row[1]),
+                        "client_id": str(row[2]),
+                        "company": str(row[3]),
+                        "status": str(row[4]),
+                        "attempts": int(row[5] or 0),
+                        "last_error": str(row[6] or ""),
+                        "created_at": row[7].isoformat() if row[7] else None,
+                        "next_attempt_at": row[8].isoformat() if row[8] else None,
+                        "sent_at": row[9].isoformat() if row[9] else None,
+                    } for row in rows],
+                })
+            except Exception as exc:
+                print("Admin notification queue load failed:", type(exc).__name__)
+                self.send_json(503, {"error": "Не удалось загрузить очередь уведомлений"})
+            return
+
         if parsed.path == "/api/admin/telegram/chats":
             if not ADMIN._require_admin(self):
                 return
@@ -786,6 +1035,30 @@ class Handler(BaseHTTPRequestHandler):
         maybe_cleanup_expired_data()
         data = self.read_json()
         origin = self.headers.get("Origin")
+
+        if self.path == "/api/admin/notifications/retry":
+            if not ADMIN._require_admin(self):
+                return
+            try:
+                with db_connect() as conn:
+                    retried = conn.execute(
+                        """
+                        UPDATE ai_assist_notification_outbox
+                        SET status = 'pending', attempts = 0, next_attempt_at = NOW(),
+                            locked_at = NULL, last_error = '', updated_at = NOW()
+                        WHERE status = 'failed'
+                        RETURNING id
+                        """
+                    ).fetchall()
+                    ADMIN._write_admin_audit(
+                        conn, "notifications.retried", "notification_outbox", None,
+                        {"row_count": len(retried)}
+                    )
+                self.send_json(200, {"status": "ok", "retried": len(retried)})
+            except Exception as exc:
+                print("Admin notification retry failed:", type(exc).__name__)
+                self.send_json(503, {"error": "Не удалось вернуть уведомления в очередь"})
+            return
 
         if self.path.startswith("/api/admin/"):
             ADMIN.handle_post(self, self.path, data)
@@ -931,6 +1204,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(429, {"error": "Форма временно перегружена. Попробуйте позже."}, allowed_origin=origin if client_id else None)
                 return
 
+            notification_chat_id = ""
+            if config:
+                notification_chat_id = str(config.get("telegram_chat_id") or "").strip()
+            if not notification_chat_id:
+                notification_chat_id = ADMIN_TELEGRAM_CHAT_ID
+
             request_id = str(data.get("request_id", "")).strip()
             if not TRACKING_ID_RE.fullmatch(request_id):
                 request_id = "lead_" + secrets.token_hex(16)
@@ -939,33 +1218,27 @@ class Handler(BaseHTTPRequestHandler):
             ).hexdigest()
             try:
                 lead_id, created = save_lead(
-                    saved_client_id, company, name, contact, origin, submission_id
+                    saved_client_id, company, name, contact, origin, submission_id,
+                    notification_chat_id=notification_chat_id,
                 )
             except Exception as exc:
                 print("Could not save lead to PostgreSQL:", repr(exc))
                 self.send_json(503, {"error": "Не удалось сохранить заявку. Повторите попытку позже."}, allowed_origin=origin if client_id else None)
                 return
 
-            telegram_notified = False
-            notification_chat_id = ""
-            if config:
-                notification_chat_id = str(config.get("telegram_chat_id") or "").strip()
-            if not notification_chat_id:
-                notification_chat_id = ADMIN_TELEGRAM_CHAT_ID
-            if created and notification_chat_id and TELEGRAM_BOT_TOKEN:
-                try:
-                    telegram_notified = send_telegram_notification(
-                        notification_chat_id, lead_id, company, name, contact, origin
-                    )
-                except Exception as exc:
-                    # A persisted lead stays successful even if Telegram is temporarily down.
-                    print("Telegram notification failed for lead", lead_id, ":", repr(exc))
-
+            # Telegram delivery happens in the background. The request confirms the
+            # database save and never waits for the Telegram API.
             if created:
                 print(f"NEW LEAD SAVED: id={lead_id}, client_id={saved_client_id}, company={company}")
             self.send_json(
                 200,
-                {"status": "ok", "lead_id": lead_id, "duplicate": not created, "telegram_notified": telegram_notified},
+                {
+                    "status": "ok",
+                    "lead_id": lead_id,
+                    "duplicate": not created,
+                    "telegram_notified": False,
+                    "notification_queued": created,
+                },
                 allowed_origin=origin if client_id else None,
             )
             return
@@ -975,6 +1248,11 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     init_database()
+    threading.Thread(
+        target=notification_worker_loop,
+        name="telegram-notification-worker",
+        daemon=True,
+    ).start()
     print(f"AI-Assist server listening on 0.0.0.0:{PORT}")
     print(f"Loaded client IDs: {', '.join(CLIENTS.keys()) or '(none)'}")
     print(f"LLM model: {LLM_MODEL}; API key configured: {bool(OPENROUTER_API_KEY)}")
