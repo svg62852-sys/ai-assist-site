@@ -40,6 +40,10 @@ try:
     DATA_RETENTION_MONTHS = max(1, min(60, int(os.getenv("DATA_RETENTION_MONTHS", "12"))))
 except ValueError:
     DATA_RETENTION_MONTHS = 12
+try:
+    ADMIN_AUDIT_RETENTION_DAYS = max(30, min(730, int(os.getenv("ADMIN_AUDIT_RETENTION_DAYS", "180"))))
+except ValueError:
+    ADMIN_AUDIT_RETENTION_DAYS = 180
 RETENTION_LOCK = threading.Lock()
 LAST_RETENTION_CLEANUP = 0.0
 PORT = int(os.getenv("PORT", "8000"))
@@ -216,6 +220,10 @@ def maybe_cleanup_expired_data() -> None:
                     (DATA_RETENTION_MONTHS,),
                 )
                 conn.execute("DELETE FROM ai_assist_admin_sessions WHERE expires_at <= NOW()")
+                conn.execute(
+                    "DELETE FROM ai_assist_admin_audit_logs WHERE created_at < NOW() - (%s * INTERVAL '1 day')",
+                    (ADMIN_AUDIT_RETENTION_DAYS,),
+                )
                 conn.execute(
                     "DELETE FROM ai_assist_rate_limits WHERE updated_at < NOW() - INTERVAL '1 hour'"
                 )

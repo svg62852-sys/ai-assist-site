@@ -170,6 +170,84 @@ class AdminPanel:
             ON ai_assist_admin_sessions (expires_at)
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS ai_assist_admin_audit_logs (
+                id BIGSERIAL PRIMARY KEY,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                actor VARCHAR(50) NOT NULL DEFAULT 'admin',
+                action VARCHAR(80) NOT NULL,
+                target_type VARCHAR(40) NOT NULL,
+                target_id VARCHAR(100),
+                details JSONB NOT NULL DEFAULT '{}'::jsonb
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_ai_assist_admin_audit_created
+            ON ai_assist_admin_audit_logs (created_at DESC)
+            """
+        )
+
+    def _write_admin_audit(
+        self, conn, action: str, target_type: str,
+        target_id: str | int | None = None, details: dict | None = None
+    ) -> None:
+        """Write a minimal audit event; never persist passwords, contacts, notes or prompts."""
+        safe_details = {}
+        details = details if isinstance(details, dict) else {}
+
+        saved_fields = details.get("saved_fields")
+        if isinstance(saved_fields, list):
+            allowed_fields = {
+                "name", "subtitle", "greeting", "theme_color", "allowed_origins",
+                "plan_code", "account_status", "connected_at", "renewal_date",
+                "setup_fee_byn", "monthly_fee_byn", "monthly_message_limit",
+                "privacy_url", "onboarding_checklist",
+            }
+            safe_details["saved_fields"] = [
+                value for value in saved_fields
+                if isinstance(value, str) and value in allowed_fields
+            ][:20]
+
+        status = details.get("status")
+        if isinstance(status, str) and status in ("new", "in_progress", "done", "trial", "active", "paused", "closed"):
+            safe_details["status"] = status
+
+        client_id = details.get("client_id")
+        if isinstance(client_id, str) and CLIENT_ID_RE.fullmatch(client_id):
+            safe_details["client_id"] = client_id
+
+        row_count = details.get("row_count")
+        if isinstance(row_count, int) and 0 <= row_count <= 10000:
+            safe_details["row_count"] = row_count
+
+        filters = details.get("filters")
+        if isinstance(filters, dict):
+            safe_filters = {}
+            filter_client = filters.get("client_id")
+            filter_status = filters.get("status")
+            if isinstance(filter_client, str) and CLIENT_ID_RE.fullmatch(filter_client):
+                safe_filters["client_id"] = filter_client
+            if isinstance(filter_status, str) and filter_status in ("new", "in_progress", "done"):
+                safe_filters["status"] = filter_status
+            if safe_filters:
+                safe_details["filters"] = safe_filters
+
+        conn.execute(
+            """
+            INSERT INTO ai_assist_admin_audit_logs
+                (actor, action, target_type, target_id, details)
+            VALUES ('admin', %s, %s, %s, %s::jsonb)
+            """,
+            (
+                str(action)[:80],
+                str(target_type)[:40],
+                str(target_id)[:100] if target_id is not None else None,
+                json.dumps(safe_details, ensure_ascii=False),
+            ),
+        )
 
     def seed_default_clients(self, conn) -> None:
         """Copy clients.json into Postgres once; later edits live in Postgres."""
@@ -376,6 +454,38 @@ class AdminPanel:
                 handler.send_json(503, {"error": "Не удалось загрузить статистику"})
             return
 
+        if path == "/api/admin/audit":
+            try:
+                with self.db_connect() as conn:
+                    rows = conn.execute(
+                        """
+                        SELECT created_at, action, target_type, target_id, details
+                        FROM ai_assist_admin_audit_logs
+                        ORDER BY created_at DESC, id DESC
+                        LIMIT 100
+                        """
+                    ).fetchall()
+                events = []
+                for row in rows:
+                    details = row[4]
+                    if isinstance(details, str):
+                        try:
+                            details = json.loads(details)
+                        except (TypeError, ValueError):
+                            details = {}
+                    events.append({
+                        "created_at": row[0].isoformat() if row[0] else None,
+                        "action": row[1],
+                        "target_type": row[2],
+                        "target_id": row[3] or "",
+                        "details": details if isinstance(details, dict) else {},
+                    })
+                handler.send_json(200, {"events": events})
+            except Exception as exc:
+                print("Admin audit log load failed:", repr(exc))
+                handler.send_json(503, {"error": "Не удалось загрузить журнал действий"})
+            return
+
         if path == "/api/admin/usage":
             try:
                 with self.db_connect() as conn:
@@ -519,6 +629,17 @@ class AdminPanel:
                         + " ORDER BY created_at DESC LIMIT %s",
                         (*values, limit),
                     ).fetchall()
+                    if path == "/api/admin/leads/export":
+                        self._write_admin_audit(
+                            conn,
+                            "leads.exported",
+                            "leads",
+                            None,
+                            {
+                                "row_count": len(rows),
+                                "filters": {"client_id": client_id, "status": status},
+                            },
+                        )
 
                 if path == "/api/admin/leads/export":
                     output = io.StringIO(newline="")
@@ -611,6 +732,7 @@ class AdminPanel:
                         """,
                         (token_hash, expires_at),
                     )
+                    self._write_admin_audit(conn, "admin.login_succeeded", "session")
                 persistent_rate_limit_reset(
                     self.db_connect, "admin-login", self._login_fingerprint(handler)
                 )
@@ -634,10 +756,12 @@ class AdminPanel:
             try:
                 if token_hash:
                     with self.db_connect() as conn:
-                        conn.execute(
-                            "DELETE FROM ai_assist_admin_sessions WHERE token_hash = %s",
+                        row = conn.execute(
+                            "DELETE FROM ai_assist_admin_sessions WHERE token_hash = %s RETURNING token_hash",
                             (token_hash,),
-                        )
+                        ).fetchone()
+                        if row:
+                            self._write_admin_audit(conn, "admin.logout", "session")
                 handler.send_json(
                     200,
                     {"status": "ok"},
@@ -818,6 +942,20 @@ class AdminPanel:
                             json.dumps(onboarding_checklist, ensure_ascii=False),
                         ),
                     )
+                    self._write_admin_audit(
+                        conn,
+                        "company.updated" if requested_id else "company.created",
+                        "company",
+                        client_id,
+                        {
+                            "saved_fields": [
+                                "name", "subtitle", "greeting", "theme_color", "allowed_origins",
+                                "plan_code", "account_status", "connected_at", "renewal_date",
+                                "setup_fee_byn", "monthly_fee_byn", "monthly_message_limit",
+                                "privacy_url", "onboarding_checklist",
+                            ]
+                        },
+                    )
                     self.refresh_cache(conn)
 
                 handler.send_json(200, {
@@ -856,10 +994,18 @@ class AdminPanel:
                         UPDATE ai_assist_leads
                         SET status = %s, manager_note = %s, updated_at = NOW()
                         WHERE id = %s
-                        RETURNING id
+                        RETURNING id, client_id
                         """,
                         (status, manager_note, lead_id),
                     ).fetchone()
+                    if row:
+                        self._write_admin_audit(
+                            conn,
+                            "lead.updated",
+                            "lead",
+                            lead_id,
+                            {"status": status, "client_id": row[1]},
+                        )
                 if not row:
                     handler.send_json(404, {"error": "Заявка не найдена"})
                     return
@@ -883,9 +1029,17 @@ class AdminPanel:
             try:
                 with self.db_connect() as conn:
                     row = conn.execute(
-                        "DELETE FROM ai_assist_leads WHERE id = %s RETURNING id",
+                        "DELETE FROM ai_assist_leads WHERE id = %s RETURNING id, client_id",
                         (lead_id,),
                     ).fetchone()
+                    if row:
+                        self._write_admin_audit(
+                            conn,
+                            "lead.deleted",
+                            "lead",
+                            lead_id,
+                            {"client_id": row[1]},
+                        )
                 if not row:
                     handler.send_json(404, {"error": "Заявка не найдена"})
                     return

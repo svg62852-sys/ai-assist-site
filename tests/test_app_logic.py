@@ -1,4 +1,5 @@
 """Fast, deterministic tests for AI-Assist's request and client-access rules."""
+import json
 import unittest
 from unittest import mock
 import uuid
@@ -121,6 +122,57 @@ class PersistentRateLimitTests(unittest.TestCase):
         sql, params = connection.statements[0]
         self.assertIn("DELETE FROM ai_assist_rate_limits", sql)
         self.assertEqual(params, ("admin-login", rate_limit_key_hash("203.0.113.19")))
+
+
+class AdminAuditLogTests(unittest.TestCase):
+    class FakeConnection:
+        def __init__(self):
+            self.statements = []
+
+        def execute(self, sql, params=None):
+            self.statements.append((sql, params))
+            return None
+
+    def test_audit_writer_persists_only_allowlisted_metadata(self):
+        panel = AdminPanel(db_connect=None, clients={})
+        connection = self.FakeConnection()
+        panel._write_admin_audit(
+            connection,
+            "company.updated",
+            "company",
+            "company_001",
+            {
+                "saved_fields": ["name", "system_prompt", "telegram_chat_id", "internal_note"],
+                "client_id": "company_001",
+                "status": "active",
+                "row_count": 77,
+                "filters": {
+                    "client_id": "company_001",
+                    "status": "done",
+                    "q": "private search text",
+                },
+                "phone": "+375000000000",
+                "prompt": "confidential prompt text",
+            },
+        )
+
+        sql, params = connection.statements[0]
+        self.assertIn("INSERT INTO ai_assist_admin_audit_logs", sql)
+        self.assertEqual(params[0], "company.updated")
+        self.assertEqual(params[1], "company")
+        self.assertEqual(params[2], "company_001")
+        safe_details = json.loads(params[3])
+        self.assertEqual(safe_details["saved_fields"], ["name"])
+        self.assertEqual(safe_details["client_id"], "company_001")
+        self.assertEqual(safe_details["status"], "active")
+        self.assertEqual(safe_details["row_count"], 77)
+        self.assertEqual(safe_details["filters"], {"client_id": "company_001", "status": "done"})
+        serialized = json.dumps(safe_details)
+        self.assertNotIn("private search text", serialized)
+        self.assertNotIn("+375000000000", serialized)
+        self.assertNotIn("confidential prompt text", serialized)
+        self.assertNotIn("system_prompt", serialized)
+        self.assertNotIn("telegram_chat_id", serialized)
 
 
 class RequestSafetyTests(unittest.TestCase):
