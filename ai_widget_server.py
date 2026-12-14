@@ -48,7 +48,7 @@ HTML_PAGE = """<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI-Assist — AI-консультант и сбор заявок для сайта бизнеса</title>
   <meta name="description" content="AI-Assist — настраиваемый AI-виджет для сайта бизнеса: ответы по материалам компании, сбор заявок, контроль обращений и лимитов в административной панели.">
-  <meta name="theme-color" content="#080b18">
+  <meta name="theme-color" content="#f4f1e8">
   <meta property="og:type" content="website">
   <meta property="og:title" content="AI-Assist — AI-консультант для сайта бизнеса">
   <meta property="og:description" content="Настраиваемый AI-виджет, который помогает отвечать на вопросы посетителей и собирать обращения в одной панели.">
