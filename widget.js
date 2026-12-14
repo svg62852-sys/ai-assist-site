@@ -64,6 +64,8 @@
   const widgetSessionId = trackingId();
   let busy = false;
   let leadBusy = false;
+  let leadRequestId = "";
+  let leadRequestSignature = "";
 
   function addMessage(text, who) {
     const node = document.createElement('div');
@@ -133,6 +135,11 @@
     const name = $('aaw-name').value.trim(); const phone = $('aaw-phone').value.trim(); const status = $('aaw-status');
     const submit = $('aaw-lead-submit');
     if (!name || !phone) { status.textContent = 'Заполните оба поля.'; return; }
+    const signature = JSON.stringify([name, phone]);
+    if (signature !== leadRequestSignature) {
+      leadRequestSignature = signature;
+      leadRequestId = trackingId();
+    }
     leadBusy = true;
     submit.disabled = true;
     submit.textContent = 'Отправляем…';
@@ -143,10 +150,13 @@
         name,
         phone,
         website:$('aaw-website').value,
-        session_id:widgetSessionId
+        session_id:widgetSessionId,
+        request_id:leadRequestId
       });
       if (result.status !== 'ok') throw new Error('Сервер не подтвердил сохранение заявки.');
-      status.textContent = 'Спасибо! Заявка принята.';
+      status.textContent = result.duplicate ? 'Заявка уже принята ранее.' : 'Спасибо! Заявка принята.';
+      leadRequestId = '';
+      leadRequestSignature = '';
       $('aaw-name').value = ''; $('aaw-phone').value = ''; $('aaw-website').value = '';
     } catch (error) {
       status.textContent = error.status === 429
