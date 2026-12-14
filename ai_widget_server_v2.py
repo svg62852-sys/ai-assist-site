@@ -289,6 +289,7 @@ def build_admin_system_status(
             "lead_and_usage_months": DATA_RETENTION_MONTHS,
             "admin_audit_days": ADMIN_AUDIT_RETENTION_DAYS,
         },
+        "ai_timeout_seconds": AI_TIMEOUT_SECONDS,
     }
 
 
