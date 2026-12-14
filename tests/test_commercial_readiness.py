@@ -15,6 +15,9 @@ class CommercialActivationTests(unittest.TestCase):
                 ["https://detail.example"],
                 500,
                 self.complete_checklist(),
+                platform_privacy_details_complete=True,
+                paid_model_configured=True,
+                admin_password_minimum_length_met=True,
             ),
             [],
         )
@@ -27,11 +30,17 @@ class CommercialActivationTests(unittest.TestCase):
             [],
             0,
             checklist,
+            platform_privacy_details_complete=False,
+            paid_model_configured=False,
+            admin_password_minimum_length_met=False,
         )
-        self.assertEqual(len(issues), 4)
+        self.assertEqual(len(issues), 7)
         self.assertTrue(any("HTTPS" in issue for issue in issues))
         self.assertTrue(any("месячный лимит" in issue for issue in issues))
         self.assertTrue(any("передачи заявок" in issue for issue in issues))
+        self.assertTrue(any("политике конфиденциальности AI-Assist" in issue for issue in issues))
+        self.assertTrue(any("платную AI-модель" in issue for issue in issues))
+        self.assertTrue(any("пароль администратора" in issue for issue in issues))
 
 
 if __name__ == "__main__":
