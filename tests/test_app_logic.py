@@ -3,6 +3,7 @@ import unittest
 import uuid
 
 from ai_widget_server import HTML_PAGE
+from admin_panel import AdminPanel, LOGIN_FAILED_ATTEMPTS, LOGIN_ATTEMPTS_LOCK
 from ai_widget_server_v2 import (
     CLIENTS,
     TRACKING_ID_RE,
@@ -48,6 +49,27 @@ class ClientAccessTests(unittest.TestCase):
         self.assertFalse(origin_allowed("https://shop.example.attacker.test", config))
         self.assertFalse(origin_allowed("https://shop.example/path", config))
         self.assertFalse(origin_allowed(None, config))
+
+
+class AdminLoginThrottleTests(unittest.TestCase):
+    class Handler:
+        client_address = ("203.0.113.19", 54321)
+
+    def test_eight_failed_attempts_block_and_success_can_clear(self):
+        panel = AdminPanel(db_connect=None, clients={})
+        handler = self.Handler()
+        key = panel._login_fingerprint(handler)
+        try:
+            with LOGIN_ATTEMPTS_LOCK:
+                LOGIN_FAILED_ATTEMPTS.pop(key, None)
+            for _ in range(8):
+                panel._record_login_failure(handler)
+            self.assertFalse(panel._login_attempt_allowed(handler))
+            panel._clear_login_failures(handler)
+            self.assertTrue(panel._login_attempt_allowed(handler))
+        finally:
+            with LOGIN_ATTEMPTS_LOCK:
+                LOGIN_FAILED_ATTEMPTS.pop(key, None)
 
 
 class RequestSafetyTests(unittest.TestCase):
