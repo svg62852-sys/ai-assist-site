@@ -44,7 +44,37 @@
       #ai-assist-widget-root button:focus-visible,#ai-assist-widget-root input:focus-visible{outline:3px solid rgba(167,139,250,.8);outline-offset:3px}
       @media(max-width:480px){#aaw-panel{right:10px;bottom:76px;width:calc(100vw - 20px);height:min(540px,calc(100dvh - 96px));max-height:calc(100dvh - 96px);border-radius:19px}#aaw-launcher{right:12px;bottom:12px}}
       @media(prefers-reduced-motion:reduce){#aaw-launcher,#aaw-panel{transition:none!important}#aaw-launcher:hover{transform:none}}
-    </style>
+    
+/* Client widget: neutral canvas, clear messages and simple controls. */
+#ai-assist-widget-root{--aaw-paper:#fffdf8;--aaw-ink:#20251f;--aaw-muted:#5d685e;--aaw-green:#315b43;--aaw-orange:#c95639;color-scheme:light}
+#aaw-launcher{color:#fffdf8;background:var(--aaw-color,#315b43);border:1px solid rgba(32,37,31,.12);border-radius:10px;padding:13px 17px;box-shadow:0 6px 18px rgba(32,37,31,.18);letter-spacing:-.01em;transition:transform .18s ease,background .18s ease,box-shadow .18s ease}
+#aaw-launcher:hover{transform:translateY(-2px);box-shadow:0 9px 22px rgba(32,37,31,.2)}
+#aaw-panel{color:var(--aaw-ink);border:1px solid #d6d9cf;border-radius:14px;background:var(--aaw-paper);box-shadow:0 20px 55px rgba(32,37,31,.2)}
+#aaw-header{color:#fffdf8;background:var(--aaw-color,#315b43);border-bottom:0;padding:16px 17px}
+#aaw-title{color:#fffdf8;font-size:14px;font-weight:800}
+#aaw-subtitle{color:#e3eadf;font-size:11px}
+#aaw-close{color:#fffdf8;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.28);border-radius:8px}
+#aaw-messages{background:#f4f1e8}
+.aaw-msg{border-radius:12px;font-size:13px;line-height:1.6;box-shadow:none}
+.aaw-bot{color:#20251f;background:#fffdf8;border:1px solid #e0e1d9}
+.aaw-user{color:#fff;background:var(--aaw-color,#315b43);border:1px solid var(--aaw-color,#315b43)}
+#aaw-tools,#aaw-input-row{background:#fffdf8;border-top-color:#e3e4dc}
+#aaw-tools button{color:#315b43;background:#f2f2eb;border:1px solid #d8ddd3;border-radius:8px}
+#aaw-tools button:hover{background:#e7eee6}
+#aaw-input{color:#20251f;background:#fff;border:1px solid #cfd5ca;border-radius:8px}
+#aaw-input::placeholder{color:#687368}
+#aaw-send{color:#fff;background:var(--aaw-color,#315b43);border-radius:8px}
+#aaw-lead{background:#f1efe7;border-top-color:#e0e1d9}
+#aaw-lead input{color:#20251f;background:#fffdf8;border:1px solid #cfd5ca;border-radius:8px}
+#aaw-lead input::placeholder{color:#687368}
+#aaw-lead button{color:#fff;background:#c95639;border-radius:8px}
+#aaw-status{color:#315b43}
+#aaw-privacy-note{color:#687368;background:#fffdf8}
+#aaw-privacy-note a{color:#315b43}
+#ai-assist-widget-root button:focus-visible,#ai-assist-widget-root input:focus-visible{outline:3px solid #315b43;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){#aaw-launcher,#aaw-panel{transition:none!important}#aaw-launcher:hover{transform:none}}
+
+</style>
     <button id="aaw-launcher" type="button" aria-expanded="false" aria-controls="aaw-panel">✦ Задать вопрос</button>
     <section id="aaw-panel" role="dialog" aria-labelledby="aaw-title" aria-modal="false">
       <header id="aaw-header"><div><div id="aaw-title">AI-консультант</div><div id="aaw-subtitle">Ответим на ваши вопросы</div></div><button id="aaw-close" type="button" aria-label="Закрыть чат">×</button></header>
