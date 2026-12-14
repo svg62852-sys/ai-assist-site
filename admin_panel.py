@@ -394,6 +394,9 @@ class AdminPanel:
                     leads_count = conn.execute(
                         "SELECT COUNT(*) FROM ai_assist_leads"
                     ).fetchone()[0]
+                    new_leads_count = conn.execute(
+                        "SELECT COUNT(*) FROM ai_assist_leads WHERE status = 'new'"
+                    ).fetchone()[0]
                     recent_count = conn.execute(
                         """
                         SELECT COUNT(*) FROM ai_assist_leads
@@ -436,6 +439,7 @@ class AdminPanel:
                 handler.send_json(200, {
                     "clients": int(clients_count),
                     "leads": int(leads_count),
+                    "new_leads": int(new_leads_count),
                     "leads_30_days": int(recent_count),
                     "paying_clients": int(crm_totals[0] or 0),
                     "monthly_recurring_byn": str(crm_totals[1] or 0),

@@ -35,6 +35,15 @@ class DesignSystemTests(unittest.TestCase):
         self.assertIn("--aaw-color", widget)
         self.assertIn("aaw-privacy-note", widget)
 
+    def test_new_lead_indicators_are_wired_to_persisted_status_counts(self):
+        admin = (ROOT / "admin.html").read_text(encoding="utf-8")
+        backend = (ROOT / "admin_panel.py").read_text(encoding="utf-8")
+        self.assertIn('id="nav-new-leads"', admin)
+        self.assertIn('id="stat-new-leads"', admin)
+        self.assertIn('setNewLeadCount(stats.new_leads ?? 0)', admin)
+        self.assertIn("WHERE status = 'new'", backend)
+        self.assertIn('"new_leads": int(new_leads_count)', backend)
+
     def test_privacy_page_retains_legal_placeholders(self):
         privacy = (ROOT / "privacy.html").read_text(encoding="utf-8")
         self.assertIn("[укажите полное имя или юридическое наименование]", privacy)
