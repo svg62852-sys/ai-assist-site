@@ -11,6 +11,7 @@ import re
 import secrets
 import threading
 import time
+from decimal import Decimal, InvalidOperation
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -224,6 +225,19 @@ def ensure_database_schema(conn) -> None:
         """
         ALTER TABLE ai_assist_usage_events
         ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'completed'
+        """
+    )
+    # Store provider accounting metadata only; never persist prompts or completions.
+    conn.execute(
+        """
+        ALTER TABLE ai_assist_usage_events
+        ADD COLUMN IF NOT EXISTS prompt_tokens INTEGER,
+        ADD COLUMN IF NOT EXISTS completion_tokens INTEGER,
+        ADD COLUMN IF NOT EXISTS total_tokens INTEGER,
+        ADD COLUMN IF NOT EXISTS provider_cost_credits NUMERIC(30, 12),
+        ADD COLUMN IF NOT EXISTS provider_model VARCHAR(160),
+        ADD COLUMN IF NOT EXISTS provider_name VARCHAR(120),
+        ADD COLUMN IF NOT EXISTS provider_request_id VARCHAR(160)
         """
     )
     conn.execute(
@@ -581,17 +595,70 @@ def reserve_usage_event(client_id: str, session_id: str, event_id: str) -> tuple
         return True, used + 1, limit, event_id, "reserved"
 
 
-def finish_usage_event(event_id: str, successful: bool) -> None:
-    """Count only successful AI responses; failed provider calls do not consume quota."""
+def _usage_db_values(usage_metadata: object) -> tuple:
+    """Return bounded, DB-safe accounting fields from provider metadata."""
+    data = usage_metadata if isinstance(usage_metadata, dict) else {}
+    cost = data.get("provider_cost_credits")
+    if not isinstance(cost, Decimal) or not cost.is_finite() or cost < 0:
+        cost = None
+    return (
+        _safe_nonnegative_int(data.get("prompt_tokens")),
+        _safe_nonnegative_int(data.get("completion_tokens")),
+        _safe_nonnegative_int(data.get("total_tokens")),
+        cost,
+        data.get("provider_model")[:160] if isinstance(data.get("provider_model"), str) else None,
+        data.get("provider_name")[:120] if isinstance(data.get("provider_name"), str) else None,
+        data.get("provider_request_id")[:160] if isinstance(data.get("provider_request_id"), str) else None,
+    )
+
+
+def finish_usage_event(event_id: str, successful: bool, usage_metadata: object = None) -> None:
+    """Finalize quota use and persist provider-reported accounting metadata."""
     status = "completed" if successful else "failed"
+    values = _usage_db_values(usage_metadata)
     with db_connect() as conn:
         conn.execute(
             """
             UPDATE ai_assist_usage_events
-            SET status = %s
+            SET status = %s,
+                prompt_tokens = COALESCE(%s, prompt_tokens),
+                completion_tokens = COALESCE(%s, completion_tokens),
+                total_tokens = COALESCE(%s, total_tokens),
+                provider_cost_credits = COALESCE(%s, provider_cost_credits),
+                provider_model = COALESCE(%s, provider_model),
+                provider_name = COALESCE(%s, provider_name),
+                provider_request_id = COALESCE(%s, provider_request_id)
             WHERE event_id = %s AND status = 'processing'
             """,
-            (status, event_id),
+            (status, *values, event_id),
+        )
+
+
+def record_public_demo_usage(
+    session_id: str, request_id: str, successful: bool, usage_metadata: object = None
+) -> None:
+    """Record public landing-page demo spend separately from customer tenants."""
+    if not TRACKING_ID_RE.fullmatch(session_id or ""):
+        session_id = "anon_" + secrets.token_hex(16)
+    if not TRACKING_ID_RE.fullmatch(request_id or ""):
+        request_id = secrets.token_urlsafe(24)
+    event_id = hashlib.sha256(
+        ("public_demo:" + request_id).encode("utf-8")
+    ).hexdigest()
+    values = _usage_db_values(usage_metadata)
+    with db_connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO ai_assist_usage_events (
+                client_id, event_id, session_id, event_type, status,
+                prompt_tokens, completion_tokens, total_tokens,
+                provider_cost_credits, provider_model, provider_name, provider_request_id
+            )
+            VALUES ('ai_assist_public_demo', %s, %s, 'public_demo', %s,
+                    %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (event_id) DO NOTHING
+            """,
+            (event_id, session_id, "completed" if successful else "failed", *values),
         )
 
 
@@ -870,9 +937,59 @@ def sanitize_chat_history(history: object) -> list[dict]:
     return safe_history
 
 
-def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
+def _safe_nonnegative_int(value: object) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if parsed < 0 or parsed > 2_147_483_647:
+        return None
+    if isinstance(value, float) and not value.is_integer():
+        return None
+    return parsed
+
+
+def extract_openrouter_usage(response_data: object) -> dict:
+    """Extract accounting metadata without retaining message content."""
+    if not isinstance(response_data, dict):
+        return {}
+    usage = response_data.get("usage")
+    usage = usage if isinstance(usage, dict) else {}
+    metadata = {
+        "prompt_tokens": _safe_nonnegative_int(usage.get("prompt_tokens")),
+        "completion_tokens": _safe_nonnegative_int(usage.get("completion_tokens")),
+        "total_tokens": _safe_nonnegative_int(usage.get("total_tokens")),
+        "provider_cost_credits": None,
+        "provider_model": (
+            response_data.get("model")[:160]
+            if isinstance(response_data.get("model"), str) else LLM_MODEL[:160]
+        ),
+        "provider_name": (
+            response_data.get("provider")[:120]
+            if isinstance(response_data.get("provider"), str) else None
+        ),
+        "provider_request_id": (
+            response_data.get("id")[:160]
+            if isinstance(response_data.get("id"), str) else None
+        ),
+    }
+    raw_cost = usage.get("cost")
+    if raw_cost is not None and not isinstance(raw_cost, bool):
+        try:
+            cost = Decimal(str(raw_cost))
+            maximum = Decimal("999999999999999999.999999999999")
+            if cost.is_finite() and Decimal("0") <= cost <= maximum:
+                metadata["provider_cost_credits"] = cost
+        except (InvalidOperation, TypeError, ValueError):
+            pass
+    return metadata
+
+
+def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool, dict]:
     if not OPENROUTER_API_KEY:
-        return "AI-консультант временно не настроен. Пожалуйста, оставьте заявку.", False
+        return "AI-консультант временно не настроен. Пожалуйста, оставьте заявку.", False, {}
 
     safe_history = sanitize_chat_history(history)
     messages = [{"role": "system", "content": system_prompt[:12000]}] + safe_history
@@ -882,10 +999,12 @@ def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
             "messages": messages,
             "temperature": 0.3,
             "max_tokens": 800,
+            "usage": {"include": True},
             # Leave provider routing automatic so OpenRouter can retry healthy providers.
         }
     ).encode("utf-8")
 
+    last_usage = {}
     for attempt in range(2):
         request = urllib.request.Request(
             "https://openrouter.ai/api/v1/chat/completions",
@@ -901,22 +1020,31 @@ def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
         try:
             with urllib.request.urlopen(request, timeout=AI_TIMEOUT_SECONDS) as response:
                 result = json.loads(response.read().decode("utf-8"))
+            usage_metadata = extract_openrouter_usage(result)
+            if usage_metadata:
+                last_usage = usage_metadata
             choices = result.get("choices") or []
             if choices:
                 answer = (choices[0].get("message", {}).get("content") or "").strip()
                 if answer:
-                    return answer[:5000], True
+                    return answer[:5000], True, usage_metadata
             print("OpenRouter returned no usable choices")
+            # A metered HTTP 200 without a usable answer may still have incurred
+            # provider cost. Record it and do not issue a second billable attempt.
+            if any(usage_metadata.get(key) is not None for key in (
+                "prompt_tokens", "completion_tokens", "total_tokens", "provider_cost_credits"
+            )):
+                return "Сейчас не получилось получить ответ. Попробуйте ещё раз или оставьте заявку.", False, usage_metadata
         except urllib.error.HTTPError as exc:
             print(f"OpenRouter HTTP error: status={exc.code}")
             if exc.code in (401, 403):
-                return "Не удалось авторизоваться в AI-сервисе. Сообщите администратору.", False
+                return "Не удалось авторизоваться в AI-сервисе. Сообщите администратору.", False, last_usage
         except Exception as exc:
             print("OpenRouter error:", type(exc).__name__)
         if attempt == 0:
             time.sleep(1)
 
-    return "Сейчас не получилось получить ответ. Попробуйте ещё раз или оставьте заявку.", False
+    return "Сейчас не получилось получить ответ. Попробуйте ещё раз или оставьте заявку.", False, last_usage
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1275,9 +1403,9 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_json(403, {"error": "Компания не активна."}, allowed_origin=origin)
                     return
 
-                reply, ai_success = ask_openrouter(system_prompt, data.get("history", []))
+                reply, ai_success, usage_metadata = ask_openrouter(system_prompt, data.get("history", []))
                 try:
-                    finish_usage_event(reserved_event_id, ai_success)
+                    finish_usage_event(reserved_event_id, ai_success, usage_metadata)
                 except Exception as exc:
                     print("Could not finalize usage event:", type(exc).__name__)
                 if not ai_success:
@@ -1302,7 +1430,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             niche = data.get("niche", "studio")
             system_prompt = NICHE_PROMPTS.get(niche, NICHE_PROMPTS["studio"])
-            reply, ai_success = ask_openrouter(system_prompt, data.get("history", []))
+            reply, ai_success, usage_metadata = ask_openrouter(system_prompt, data.get("history", []))
+            try:
+                record_public_demo_usage(public_session, str(data.get("request_id", "")).strip(), ai_success, usage_metadata)
+            except Exception as exc:
+                print("Could not record public demo usage:", type(exc).__name__)
             self.send_json(200 if ai_success else 502, {"reply": reply})
             return
 
