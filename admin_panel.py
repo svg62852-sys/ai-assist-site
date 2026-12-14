@@ -22,6 +22,15 @@ SESSION_HOURS = 12
 CLIENT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 TELEGRAM_CHAT_ID_RE = re.compile(r"^-?[0-9]{5,20}$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+ONBOARDING_CHECKLIST_KEYS = (
+    "company_profile",
+    "knowledge_base",
+    "website_domain",
+    "privacy_policy",
+    "widget_installed",
+    "chat_tested",
+    "lead_tested",
+)
 
 
 class AdminPanel:
@@ -115,6 +124,12 @@ class AdminPanel:
             """
             ALTER TABLE ai_assist_clients
             ADD COLUMN IF NOT EXISTS privacy_url TEXT NOT NULL DEFAULT ''
+            """
+        )
+        conn.execute(
+            """
+            ALTER TABLE ai_assist_clients
+            ADD COLUMN IF NOT EXISTS onboarding_checklist JSONB NOT NULL DEFAULT '{}'::jsonb
             """
         )
         # Idempotent migrations: existing leads remain intact and receive defaults.
@@ -396,7 +411,8 @@ class AdminPanel:
                                theme_color, system_prompt, created_at, updated_at,
                                plan_code, account_status, connected_at, renewal_date,
                                setup_fee_byn, monthly_fee_byn, internal_note,
-                               monthly_message_limit, telegram_chat_id, privacy_url
+                               monthly_message_limit, telegram_chat_id, privacy_url,
+                               onboarding_checklist
                         FROM ai_assist_clients
                         WHERE active = TRUE
                         ORDER BY created_at DESC, name ASC
@@ -428,6 +444,12 @@ class AdminPanel:
                         "monthly_message_limit": int(row[16] or 0),
                         "telegram_chat_id": row[17] or "",
                         "privacy_url": row[18] or "",
+                        "onboarding_checklist": {
+                            key: bool((row[19] or {}).get(key, False))
+                            for key in ONBOARDING_CHECKLIST_KEYS
+                        } if isinstance(row[19], dict) else {
+                            key: False for key in ONBOARDING_CHECKLIST_KEYS
+                        },
                     })
                 handler.send_json(200, {"clients": clients})
             except Exception as exc:
@@ -611,6 +633,20 @@ class AdminPanel:
             internal_note = str(data.get("internal_note", "")).strip()[:1000]
             telegram_chat_id = str(data.get("telegram_chat_id", "")).strip()[:30]
             privacy_url = str(data.get("privacy_url", "")).strip()[:500]
+            raw_checklist = data.get("onboarding_checklist", {})
+            if not isinstance(raw_checklist, dict):
+                handler.send_json(400, {"error": "Чек-лист подключения имеет неверный формат"})
+                return
+            unknown_checklist_keys = set(raw_checklist) - set(ONBOARDING_CHECKLIST_KEYS)
+            if unknown_checklist_keys:
+                handler.send_json(400, {"error": "Чек-лист содержит неизвестные пункты"})
+                return
+            if any(not isinstance(value, bool) for value in raw_checklist.values()):
+                handler.send_json(400, {"error": "Пункты чек-листа должны иметь логические значения"})
+                return
+            onboarding_checklist = {
+                key: raw_checklist.get(key, False) for key in ONBOARDING_CHECKLIST_KEYS
+            }
             if telegram_chat_id and not TELEGRAM_CHAT_ID_RE.fullmatch(telegram_chat_id):
                 handler.send_json(400, {"error": "Telegram Chat ID должен быть числовым идентификатором"})
                 return
@@ -713,8 +749,9 @@ class AdminPanel:
                             (client_id, name, subtitle, greeting, allowed_origins,
                              theme_color, system_prompt, plan_code, account_status,
                              connected_at, renewal_date, setup_fee_byn, monthly_fee_byn,
-                             monthly_message_limit, telegram_chat_id, privacy_url, internal_note, active, updated_at)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, TRUE, NOW())
+                             monthly_message_limit, telegram_chat_id, privacy_url, internal_note,
+                             onboarding_checklist, active, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, TRUE, NOW())
                         ON CONFLICT (client_id) DO UPDATE SET
                             name = EXCLUDED.name,
                             subtitle = EXCLUDED.subtitle,
@@ -732,6 +769,7 @@ class AdminPanel:
                             telegram_chat_id = EXCLUDED.telegram_chat_id,
                             privacy_url = EXCLUDED.privacy_url,
                             internal_note = EXCLUDED.internal_note,
+                            onboarding_checklist = EXCLUDED.onboarding_checklist,
                             active = TRUE,
                             updated_at = NOW()
                         """,
@@ -741,6 +779,7 @@ class AdminPanel:
                             theme_color, system_prompt, plan_code, account_status,
                             connected_at, renewal_date, setup_fee_byn, monthly_fee_byn,
                             monthly_message_limit, telegram_chat_id, privacy_url, internal_note,
+                            json.dumps(onboarding_checklist, ensure_ascii=False),
                         ),
                     )
                     self.refresh_cache(conn)

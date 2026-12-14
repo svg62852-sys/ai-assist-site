@@ -20,7 +20,7 @@
 .main{min-width:0;padding:30px clamp(16px,4vw,46px) 50px}.topbar{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:28px}.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:11px;color:#667085;font-weight:800}.topbar h1{font-size:28px;margin:5px 0 0;letter-spacing:-.04em}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.stat,.panel,.client-card{background:white;border:1px solid #e4e7ec;border-radius:14px}.stat{padding:19px}.stat-label{font-size:13px;color:#667085}.stat-value{font-size:30px;font-weight:800;letter-spacing:-.04em;margin-top:7px}.panel{padding:19px;margin-top:17px;min-width:0}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:13px;margin-bottom:15px}.panel h2{font-size:17px;margin:0}.section-title{font-size:20px;margin:0 0 6px}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.client-card{padding:16px;min-width:0}.client-card h3{font-size:15px;margin:0;overflow-wrap:anywhere}.client-card p{font-size:12px;color:#667085;line-height:1.5;overflow-wrap:anywhere}.client-top{display:flex;align-items:center;gap:10px}.swatch{height:12px;width:12px;border-radius:50%;flex:none}.client-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:13px}.pill{display:inline-block;padding:4px 9px;border-radius:99px;background:#ecfdf3;color:#027a48;font-size:11px;font-weight:800}.pill.overdue{background:#fef3f2;color:#b42318}.pill.soon{background:#fffaeb;color:#b54708}
 .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:620px}th,td{padding:12px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #eaecf0;font-size:13px}th{background:#fafafa;color:#667085;font-weight:700}td{overflow-wrap:anywhere}.empty{padding:27px;text-align:center;color:#667085;border:1px dashed #d0d5dd;border-radius:12px}
-.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.field.full{grid-column:1/-1}.hint{font-size:12px;color:#667085;line-height:1.5}.form-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:17px}.snippet{background:#101828;color:#e6edf7;border-radius:10px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}.notice{padding:12px 14px;border-radius:10px;background:#eff8ff;color:#175cd3;font-size:13px;margin-bottom:14px}.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.field.full{grid-column:1/-1}.hint{font-size:12px;color:#667085;line-height:1.5}.form-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:17px}.snippet{background:#101828;color:#e6edf7;border-radius:10px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}.onboarding-checklist{display:grid;gap:10px;margin-top:8px}.onboarding-checklist label{display:flex;align-items:flex-start;gap:10px;font-size:13px;font-weight:500;color:#344054;line-height:1.45}.onboarding-checklist input{width:17px;height:17px;flex:none;margin:1px 0 0;accent-color:#2563eb}.onboarding-progress{margin-top:10px;font-size:12px;font-weight:700;color:#175cd3}.notice{padding:12px 14px;border-radius:10px;background:#eff8ff;color:#175cd3;font-size:13px;margin-bottom:14px}.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
 .toolbar input,.toolbar select{border:1px solid #d0d5dd;border-radius:9px;padding:10px 11px;background:white;color:#344054;min-height:40px}
 .lead-status{border:1px solid #d0d5dd;border-radius:8px;padding:7px;background:white;min-width:130px}
 .lead-note{width:190px;min-height:58px;border:1px solid #d0d5dd;border-radius:8px;padding:8px;font:12px/1.45 inherit;resize:vertical}
@@ -115,6 +115,15 @@
             <div class="field full"><label for="client-privacy-url">Политика конфиденциальности компании</label><input id="client-privacy-url" type="url" maxlength="500" placeholder="https://example.com/privacy"><div class="hint">Добавь ссылку на политику самой компании. Платформенная политика AI-Assist также будет доступна в виджете.</div></div>
             <div class="field full"><label for="client-internal-note">Внутренняя заметка по клиенту</label><textarea id="client-internal-note" maxlength="1000" placeholder="Например: предпочитает связь в Telegram, согласовать обновление прайса."></textarea></div>
             <div class="field full"><label for="client-prompt">Инструкция AI-консультанту *</label><textarea id="client-prompt" class="prompt" maxlength="12000" required placeholder="Кто ты, информация о компании, услуги, точные цены, график работы и правила ответов."></textarea><div class="hint">Указывай проверенные данные. Не добавляй пароли, ключи API или другую секретную информацию.</div></div>
+            <div class="field full"><h3 style="margin:5px 0 0;font-size:16px">Чек-лист подключения клиента</h3><div class="hint">Отмечай этап только после фактической проверки. Прогресс сохраняется вместе с настройками компании.</div><div id="onboarding-checklist" class="onboarding-checklist">
+              <label><input type="checkbox" data-checklist-key="company_profile"><span>Проверены название компании, приветствие и описание.</span></label>
+              <label><input type="checkbox" data-checklist-key="knowledge_base"><span>Инструкция ИИ заполнена и проверена: услуги, цены, график и ограничения.</span></label>
+              <label><input type="checkbox" data-checklist-key="website_domain"><span>Домен сайта добавлен в список разрешённых.</span></label>
+              <label><input type="checkbox" data-checklist-key="privacy_policy"><span>Ссылка на политику компании добавлена и проверена.</span></label>
+              <label><input type="checkbox" data-checklist-key="widget_installed"><span>Код виджета установлен на сайт клиента.</span></label>
+              <label><input type="checkbox" data-checklist-key="chat_tested"><span>Проверены ответы ИИ на сайте клиента.</span></label>
+              <label><input type="checkbox" data-checklist-key="lead_tested"><span>Тестовая заявка успешно сохранена и появилась в CRM.</span></label>
+            </div><div id="onboarding-progress" class="onboarding-progress" aria-live="polite">Выполнено 0 из 7 этапов</div></div>
           </div>
           <div class="form-actions"><button class="btn primary" type="submit">Сохранить компанию</button><button id="cancel" class="btn" type="button">Отмена</button></div>
           <div id="save-message" class="error" role="status"></div>
@@ -243,6 +252,7 @@ function clientCards(rows, compact = false) {
       '<p><strong>Подключение:</strong> ' + esc(money(setup)) +
       ' · <strong>В месяц:</strong> ' + esc(money(monthly)) + '</p>' +
       '<p><strong>Лимит AI:</strong> ' + (Number(c.monthly_message_limit || 0) > 0 ? esc(c.monthly_message_limit) + ' сообщений/мес.' : 'без ограничений') + '</p>' +
+      '<p><strong>Подключение:</strong> ' + Object.values(c.onboarding_checklist || {}).filter(Boolean).length + ' / 7 этапов выполнено</p>' +
       '<div class="client-actions"><span class="pill">' + (c.allowed_origins || []).length + ' доменов</span><button class="btn" data-edit="' + esc(c.client_id) + '">' + (compact ? 'Настроить' : 'Редактировать') + '</button></div>' +
     '</article>';
   }).join('');
@@ -309,6 +319,25 @@ async function loadLeads() {
     $('leads-list').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
   }
 }
+function onboardingChecklistValues() {
+  const result = {};
+  document.querySelectorAll('#onboarding-checklist input[data-checklist-key]').forEach(input => {
+    result[input.dataset.checklistKey] = input.checked;
+  });
+  return result;
+}
+function applyOnboardingChecklist(value) {
+  const checklist = value && typeof value === 'object' ? value : {};
+  document.querySelectorAll('#onboarding-checklist input[data-checklist-key]').forEach(input => {
+    input.checked = checklist[input.dataset.checklistKey] === true;
+  });
+  updateOnboardingProgress();
+}
+function updateOnboardingProgress() {
+  const inputs = Array.from(document.querySelectorAll('#onboarding-checklist input[data-checklist-key]'));
+  const completed = inputs.filter(input => input.checked).length;
+  $('onboarding-progress').textContent = `Выполнено ${completed} из ${inputs.length} этапов`;
+}
 function editClient(client) {
   $('client-form').reset();
   $('client-id').value = client?.client_id || '';
@@ -329,6 +358,7 @@ function editClient(client) {
   $('client-telegram-chat-id').value = client?.telegram_chat_id || '';
   $('client-privacy-url').value = client?.privacy_url || '';
   $('client-internal-note').value = client?.internal_note || '';
+  applyOnboardingChecklist(client?.onboarding_checklist || {});
   $('save-message').textContent = '';
   $('save-message').className = 'error';
   $('snippet-panel').classList.add('hidden');
@@ -358,6 +388,7 @@ $('logout').addEventListener('click', async () => {
   showLogin();
 });
 $('new-client').addEventListener('click', () => editClient(null));
+$('onboarding-checklist').addEventListener('change', updateOnboardingProgress);
 $('back').addEventListener('click', () => setView('clients'));
 $('cancel').addEventListener('click', () => setView('clients'));
 $('client-form').addEventListener('submit', async event => {
@@ -381,7 +412,8 @@ $('client-form').addEventListener('submit', async event => {
     monthly_message_limit:$('client-monthly-limit').value,
     telegram_chat_id:$('client-telegram-chat-id').value.trim(),
     privacy_url:$('client-privacy-url').value.trim(),
-    internal_note:$('client-internal-note').value.trim()
+    internal_note:$('client-internal-note').value.trim(),
+    onboarding_checklist:onboardingChecklistValues()
   };
   try {
     const result = await api('/api/admin/clients/save', {method:'POST', body:JSON.stringify(payload)});
