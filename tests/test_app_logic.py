@@ -4,13 +4,17 @@ import unittest
 from unittest import mock
 import uuid
 
+import ai_widget_server_v2
+
 from ai_widget_server import HTML_PAGE
 from admin_panel import AdminPanel
 from rate_limit import persistent_rate_limit_allows, persistent_rate_limit_reset, rate_limit_key_hash
 import rate_limit
 from ai_widget_server_v2 import (
     CLIENTS,
+    SYSTEM_REQUIRED_TABLES,
     TRACKING_ID_RE,
+    build_admin_system_status,
     client_is_available,
     get_client,
     origin_allowed,
@@ -173,6 +177,39 @@ class AdminAuditLogTests(unittest.TestCase):
         self.assertNotIn("confidential prompt text", serialized)
         self.assertNotIn("system_prompt", serialized)
         self.assertNotIn("telegram_chat_id", serialized)
+
+
+class AdminSystemStatusTests(unittest.TestCase):
+    def test_status_payload_never_exposes_secret_values(self):
+        tables = {name: True for name in SYSTEM_REQUIRED_TABLES}
+        api_secret = "sk-test-secret-must-not-appear"
+        telegram_secret = "telegram-token-must-not-appear"
+        with mock.patch.object(ai_widget_server_v2, "OPENROUTER_API_KEY", api_secret), \\
+             mock.patch.object(ai_widget_server_v2, "TELEGRAM_BOT_TOKEN", telegram_secret), \\
+             mock.patch.object(ai_widget_server_v2, "ADMIN_TELEGRAM_CHAT_ID", "123456789"), \\
+             mock.patch.object(ai_widget_server_v2, "LLM_MODEL", "openrouter/free"):
+            payload = build_admin_system_status(True, 12.345, tables)
+
+        serialized = json.dumps(payload, ensure_ascii=False)
+        self.assertTrue(payload["database"]["connected"])
+        self.assertTrue(payload["database"]["schema_ready"])
+        self.assertTrue(payload["ai"]["api_key_configured"])
+        self.assertTrue(payload["notifications"]["telegram_bot_configured"])
+        self.assertTrue(payload["notifications"]["fallback_chat_configured"])
+        self.assertFalse(payload["ai"]["paid_model_configured"])
+        self.assertTrue(payload["ai"]["development_model"])
+        self.assertNotIn(api_secret, serialized)
+        self.assertNotIn(telegram_secret, serialized)
+        self.assertNotIn("123456789", serialized)
+
+    def test_status_reports_missing_schema_tables(self):
+        tables = {name: True for name in SYSTEM_REQUIRED_TABLES}
+        tables["ai_assist_rate_limits"] = False
+        payload = build_admin_system_status(False, None, tables)
+        self.assertFalse(payload["database"]["connected"])
+        self.assertFalse(payload["database"]["schema_ready"])
+        self.assertFalse(payload["rate_limits"]["shared_table_ready"])
+        self.assertFalse(payload["database"]["tables"]["ai_assist_rate_limits"])
 
 
 class RequestSafetyTests(unittest.TestCase):
