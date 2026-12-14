@@ -322,6 +322,11 @@ class AdminPanel:
                     else:
                         LOGIN_FAILED_ATTEMPTS.pop(old_key, None)
 
+    def _clear_login_failures(self, handler) -> None:
+        key = self._login_fingerprint(handler)
+        with LOGIN_ATTEMPTS_LOCK:
+            LOGIN_FAILED_ATTEMPTS.pop(key, None)
+
     def handle_get(self, handler, parsed) -> None:
         path = parsed.path
         if path == "/api/admin/me":
@@ -612,6 +617,7 @@ class AdminPanel:
                 handler.send_json(401, {"error": "Неверный пароль"})
                 return
 
+            self._clear_login_failures(handler)
             token = secrets.token_urlsafe(32)
             token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
             expires_at = datetime.now(timezone.utc) + timedelta(hours=SESSION_HOURS)
