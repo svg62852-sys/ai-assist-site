@@ -327,7 +327,7 @@ class AdminPanel:
             """
             SELECT client_id, name, subtitle, greeting, allowed_origins,
                    theme_color, system_prompt, monthly_message_limit, telegram_chat_id,
-                   privacy_url, account_status
+                   privacy_url, account_status, onboarding_checklist
             FROM ai_assist_clients
             WHERE active = TRUE
             """
@@ -340,6 +340,31 @@ class AdminPanel:
                 origins = []
             if not isinstance(origins, list):
                 origins = []
+            account_status = row[10] or "trial"
+            message_limit = int(row[7] or 0)
+            checklist = row[11] if isinstance(row[11], dict) else {}
+            if isinstance(row[11], str):
+                try:
+                    checklist = json.loads(row[11])
+                except (TypeError, ValueError):
+                    checklist = {}
+            privacy_template_complete = False
+            try:
+                privacy_source = (BASE_DIR / "privacy.html").read_text(encoding="utf-8").lower()
+                privacy_template_complete = "[укажите" not in privacy_source
+            except OSError:
+                privacy_template_complete = False
+            configured_model = os.environ.get("LLM_MODEL", "openrouter/free").strip().lower()
+            paid_model_configured = bool(os.environ.get("OPENROUTER_API_KEY")) and configured_model != "openrouter/free"
+            activation_ready = not company_activation_issues(
+                row[9] or "",
+                origins,
+                message_limit,
+                checklist,
+                platform_privacy_details_complete=privacy_template_complete,
+                paid_model_configured=paid_model_configured,
+                admin_password_minimum_length_met=len(ADMIN_PASSWORD) >= 20,
+            )
             refreshed[row[0]] = {
                 "name": row[1],
                 "subtitle": row[2],
@@ -347,10 +372,11 @@ class AdminPanel:
                 "allowed_origins": origins,
                 "theme_color": row[5],
                 "system_prompt": row[6],
-                "monthly_message_limit": int(row[7] or 0),
+                "monthly_message_limit": message_limit,
                 "telegram_chat_id": row[8] or "",
                 "privacy_url": row[9] or "",
-                "account_status": row[10] or "trial",
+                "account_status": account_status,
+                "activation_ready": activation_ready,
             }
         self.clients.clear()
         self.clients.update(refreshed)
