@@ -389,6 +389,25 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
       </div>
       <div class="panel">
         <div class="panel-head">
+          <div>
+            <h2>Доставка заявок в Telegram</h2>
+            <div class="hint">Заявки сначала сохраняются в Neon, затем отправляются фоновым процессом. При временной ошибке система повторяет попытку автоматически.</div>
+          </div>
+          <div class="toolbar">
+            <button id="refresh-notifications" class="btn">Обновить</button>
+            <button id="retry-notifications" class="btn primary" disabled>Повторить ошибки</button>
+          </div>
+        </div>
+        <div id="notification-summary" class="system-settings">
+          <div class="empty">Загружаем очередь уведомлений…</div>
+        </div>
+        <div id="notification-action-message" class="hint" role="status" style="margin-top:10px"></div>
+        <div id="notification-list" style="margin-top:14px">
+          <div class="empty">Загружаем последние уведомления…</div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
           <h2>Схема базы данных</h2>
           <span id="system-schema-summary" class="hint">Проверка таблиц…</span>
         </div>
@@ -437,7 +456,7 @@ function setView(view) {
   if (view === 'leads') loadLeads();
   if (view === 'clients') renderClients();
   if (view === 'audit') loadAudit();
-  if (view === 'system') loadSystemStatus();
+  if (view === 'system') { loadSystemStatus(); loadNotifications(); }
 }
 function leadTable(rows) {
   if (!rows.length) return '<div class="empty">Заявок пока нет.</div>';
@@ -616,6 +635,7 @@ function systemTableList(tables) {
   const names = {
     ai_assist_clients:'Компании',
     ai_assist_leads:'Заявки',
+    ai_assist_notification_outbox:'Очередь Telegram-уведомлений',
     ai_assist_usage_events:'Использование AI',
     ai_assist_admin_sessions:'Сессии администратора',
     ai_assist_admin_audit_logs:'Журнал действий',
@@ -630,6 +650,48 @@ function systemTableList(tables) {
 }
 function systemSetting(label, value) {
   return '<div class="system-setting"><strong>' + esc(value) + '</strong><span>' + esc(label) + '</span></div>';
+}
+function notificationTable(rows) {
+  if (!rows.length) return '<div class="empty">Пока нет заявок в очереди уведомлений. Новые заявки появятся здесь автоматически.</div>';
+  const labels = {
+    pending:'Ожидает отправки',
+    processing:'Отправляется',
+    sent:'Доставлено',
+    failed:'Не удалось отправить',
+    blocked:'Нужна настройка чата'
+  };
+  const states = {pending:'check',processing:'check',sent:'ok',failed:'error',blocked:'warning'};
+  return '<div class="table-wrap"><table><thead><tr><th>Создано</th><th>Компания</th><th>Заявка</th><th>Состояние</th><th>Попытки</th><th>Последний результат</th></tr></thead><tbody>' +
+    rows.map(row => {
+      const state = states[row.status] || 'check';
+      const detail = row.status === 'sent'
+        ? 'Отправлено ' + date(row.sent_at)
+        : (row.last_error || (row.status === 'pending' ? 'Следующая попытка: ' + date(row.next_attempt_at) : '—'));
+      return '<tr><td>' + esc(date(row.created_at)) + '</td>' +
+        '<td><strong>' + esc(row.company) + '</strong><div class="muted small">' + esc(row.client_id) + '</div></td>' +
+        '<td>#' + esc(row.lead_id) + '</td>' +
+        '<td><span class="system-state ' + state + '">' + esc(labels[row.status] || row.status) + '</span></td>' +
+        '<td>' + esc(row.attempts) + '</td><td>' + esc(detail) + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+}
+async function loadNotifications() {
+  $('notification-list').innerHTML = '<div class="empty">Загружаем очередь…</div>';
+  try {
+    const result = await api('/api/admin/notifications');
+    const summary = result.summary || {};
+    $('notification-summary').innerHTML =
+      systemSetting('Ожидают отправки', summary.pending || 0) +
+      systemSetting('Сейчас отправляются', summary.processing || 0) +
+      systemSetting('Успешно доставлены', summary.sent || 0) +
+      systemSetting('Ошибки доставки', summary.failed || 0) +
+      systemSetting('Ожидают настройки чата', summary.blocked || 0);
+    $('notification-list').innerHTML = notificationTable(result.recent || []);
+    $('retry-notifications').disabled = Number(summary.failed || 0) < 1;
+  } catch (error) {
+    $('notification-summary').innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
+    $('notification-list').innerHTML = '';
+    $('retry-notifications').disabled = true;
+  }
 }
 async function loadSystemStatus() {
   $('system-checks').innerHTML = '<div class="empty">Проверяем конфигурацию и Neon…</div>';
@@ -827,6 +889,23 @@ $('telegram-chats').addEventListener('click', event => {
 $('refresh-leads').addEventListener('click', loadLeads);
 $('refresh-audit').addEventListener('click', loadAudit);
 $('refresh-system').addEventListener('click', loadSystemStatus);
+$('refresh-notifications').addEventListener('click', loadNotifications);
+$('retry-notifications').addEventListener('click', async () => {
+  const button = $('retry-notifications');
+  button.disabled = true;
+  button.textContent = 'Возвращаем…';
+  $('notification-action-message').textContent = '';
+  try {
+    const result = await api('/api/admin/notifications/retry', {method:'POST', body:'{}'});
+    $('notification-action-message').textContent = 'В очередь возвращено уведомлений: ' + (result.retried || 0) + '.';
+    await loadNotifications();
+  } catch (error) {
+    $('notification-action-message').textContent = error.message;
+    button.disabled = false;
+  } finally {
+    button.textContent = 'Повторить ошибки';
+  }
+});
 $('search-leads').addEventListener('click', loadLeads);
 $('lead-search').addEventListener('keydown', event => { if (event.key === 'Enter') loadLeads(); });
 $('lead-filter').addEventListener('change', loadLeads);
