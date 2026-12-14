@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlparse
 import psycopg
 
 from ai_widget_server import HTML_PAGE, NICHE_PROMPTS
-from admin_panel import AdminPanel, company_activation_issues
+from admin_panel import AdminPanel
 from rate_limit import persistent_rate_limit_allows as _persistent_rate_limit_allows
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -255,6 +255,18 @@ def ensure_database_schema(conn) -> None:
         has_fake_seed_content = "Услуга 1 — 100 BYN" in legacy_prompt or "Услуга 2 — от 150 BYN" in legacy_prompt
         origins_changed = safe_origins != [str(origin).rstrip("/") for origin in legacy_origins]
         if has_fake_seed_content or origins_changed:
+            safe_subtitle = (
+                "Демонстрация AI-Assist на вымышленном примере"
+                if has_fake_seed_content else str(legacy_demo[1] or "")
+            )
+            safe_greeting = (
+                "Здравствуйте! Это демонстрационная версия AI-Assist. Какие услуги детейлинга вас интересуют?"
+                if has_fake_seed_content else str(legacy_demo[2] or "")
+            )
+            safe_prompt = (
+                "Ты — демонстрационный AI-консультант вымышленной детейлинг-студии. Не представляйся реальной компанией и напоминай, что это демонстрация AI-Assist. Объясняй в общих чертах различия между мойкой, химчисткой, полировкой, керамической защитой и защитной плёнкой. Не выдумывай цены, скидки, сроки, наличие, гарантии, адрес, расписание или реальные отзывы. Если спрашивают стоимость или запись, честно говори, что в демонстрации нет подтверждённого прайса и расписания, и предложи оставить тестовую заявку. Проси только имя и контакт. Не проси документы, платёжные данные или другие лишние персональные сведения."
+                if has_fake_seed_content else legacy_prompt
+            )
             conn.execute(
                 """
                 UPDATE ai_assist_clients
@@ -267,10 +279,10 @@ def ensure_database_schema(conn) -> None:
                 WHERE client_id = 'company_001'
                 """,
                 (
-                    "Демонстрация AI-Assist на вымышленном примере",
-                    "Здравствуйте! Это демонстрационная версия AI-Assist. Какие услуги детейлинга вас интересуют?",
+                    safe_subtitle,
+                    safe_greeting,
                     json.dumps(safe_origins, ensure_ascii=False),
-                    "Ты — демонстрационный AI-консультант вымышленной детейлинг-студии. Не представляйся реальной компанией и напоминай, что это демонстрация AI-Assist. Объясняй в общих чертах различия между мойкой, химчисткой, полировкой, керамической защитой и защитной плёнкой. Не выдумывай цены, скидки, сроки, наличие, гарантии, адрес, расписание или реальные отзывы. Если спрашивают стоимость или запись, честно говори, что в демонстрации нет подтверждённого прайса и расписания, и предложи оставить тестовую заявку. Проси только имя и контакт. Не проси документы, платёжные данные или другие лишние персональные сведения.",
+                    safe_prompt,
                 ),
             )
 
