@@ -227,8 +227,53 @@ def ensure_database_schema(conn) -> None:
     )
     ADMIN.ensure_schema(conn)
 
+    # Migrate the original seeded demo tenant in existing databases. Updating
+    # clients.json alone is insufficient because tenant settings are persisted
+    # in PostgreSQL after the first initialization.
+    legacy_demo = conn.execute(
+        """
+        SELECT name, subtitle, greeting, allowed_origins, system_prompt
+        FROM ai_assist_clients
+        WHERE client_id = 'company_001'
+        """
+    ).fetchone()
+    if legacy_demo:
+        try:
+            legacy_origins = json.loads(legacy_demo[3] or "[]")
+        except (TypeError, ValueError):
+            legacy_origins = []
+        if not isinstance(legacy_origins, list):
+            legacy_origins = []
+        safe_origins = [
+            str(origin).rstrip("/")
+            for origin in legacy_origins
+            if str(origin).rstrip("/") != "https://www.your-company-site.by"
+        ]
+        legacy_prompt = str(legacy_demo[4] or "")
+        has_fake_seed_content = "Услуга 1 — 100 BYN" in legacy_prompt or "Услуга 2 — от 150 BYN" in legacy_prompt
+        origins_changed = safe_origins != [str(origin).rstrip("/") for origin in legacy_origins]
+        if has_fake_seed_content or origins_changed:
+            conn.execute(
+                """
+                UPDATE ai_assist_clients
+                SET name = CASE WHEN name = 'Демо-компания' THEN 'Демо-автодетейлинг' ELSE name END,
+                    subtitle = %s,
+                    greeting = %s,
+                    allowed_origins = %s,
+                    system_prompt = %s,
+                    updated_at = NOW()
+                WHERE client_id = 'company_001'
+                """,
+                (
+                    "Демонстрация AI-Assist на вымышленном примере",
+                    "Здравствуйте! Это демонстрационная версия AI-Assist. Какие услуги детейлинга вас интересуют?",
+                    json.dumps(safe_origins, ensure_ascii=False),
+                    "Ты — демонстрационный AI-консультант вымышленной детейлинг-студии. Не представляйся реальной компанией и напоминай, что это демонстрация AI-Assist. Объясняй в общих чертах различия между мойкой, химчисткой, полировкой, керамической защитой и защитной плёнкой. Не выдумывай цены, скидки, сроки, наличие, гарантии, адрес, расписание или реальные отзывы. Если спрашивают стоимость или запись, честно говори, что в демонстрации нет подтверждённого прайса и расписания, и предложи оставить тестовую заявку. Проси только имя и контакт. Не проси документы, платёжные данные или другие лишние персональные сведения.",
+                ),
+            )
 
-def maybe_cleanup_expired_data() -> None:
+
+def maybe_cleanup_expired_data() -> None
     """Delete old leads and usage counters according to the configured retention period."""
     global LAST_RETENTION_CLEANUP
     now = time.monotonic()
