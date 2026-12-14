@@ -333,7 +333,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
               <label><input type="checkbox" data-checklist-key="widget_installed"><span>Код виджета установлен на сайт клиента.</span></label>
               <label><input type="checkbox" data-checklist-key="chat_tested"><span>Проверены ответы ИИ на сайте клиента.</span></label>
               <label><input type="checkbox" data-checklist-key="lead_tested"><span>Тестовая заявка успешно сохранена и появилась в CRM.</span></label>
-            </div><div id="onboarding-progress" class="onboarding-progress" aria-live="polite">Выполнено 0 из 7 этапов</div></div>
+              <label><input type="checkbox" data-checklist-key="lead_handoff"><span>Способ передачи заявки сотруднику компании согласован и проверен.</span></label>
+            </div><div id="onboarding-progress" class="onboarding-progress" aria-live="polite">Выполнено 0 из 8 этапов</div></div>
           </div>
           <div class="form-actions"><button class="btn primary" type="submit">Сохранить компанию</button><button id="cancel" class="btn" type="button">Отмена</button></div>
           <div id="save-message" class="error" role="status"></div>
@@ -719,6 +720,7 @@ async function loadSystemStatus() {
     const ai = result.ai || {};
     const telegram = result.notifications || {};
     const retention = result.retention || {};
+    const readiness = result.pilot_readiness || {};
     const tables = db.tables || {};
     const tableCount = Object.values(tables).filter(Boolean).length;
     const totalTables = Object.keys(tables).length;
@@ -743,7 +745,11 @@ async function loadSystemStatus() {
       systemState('AI-провайдер', providerState, providerDetail) +
       systemState('Telegram-уведомления', telegramState, telegramDetail) +
       systemState('Общие ограничения запросов', rateState, rateState === 'ok' ? 'Счётчики сохраняются в PostgreSQL и общие для экземпляров.' : 'Таблица общих ограничений не обнаружена.') +
-      systemState('Журнал действий', tables.ai_assist_admin_audit_logs ? 'ok' : 'error', tables.ai_assist_admin_audit_logs ? 'Таблица журнала действий доступна.' : 'Таблица журнала действий не обнаружена.');
+      systemState('Журнал действий', tables.ai_assist_admin_audit_logs ? 'ok' : 'error', tables.ai_assist_admin_audit_logs ? 'Таблица журнала действий доступна.' : 'Таблица журнала действий не обнаружена.') +
+      systemState('Реквизиты оператора', readiness.privacy_operator_details_complete ? 'check' : 'error', readiness.privacy_operator_details_complete ? 'Поля-заглушки не обнаружены; юридическая корректность отдельно не проверена.' : 'В политике конфиденциальности остаются незаполненные поля оператора.') +
+      systemState('Пароль администратора', readiness.admin_password_minimum_length_met ? 'ok' : 'warning', readiness.admin_password_minimum_length_met ? 'Длина пароля не менее 20 символов.' : 'Проверьте, что пароль администратора состоит не менее чем из 20 символов.') +
+      systemState('Автоматическая передача заявок', readiness.automated_notification_route_configured ? 'check' : 'warning', readiness.automated_notification_route_configured ? 'Настройки Telegram присутствуют; реальная доставка требует теста.' : 'Автоматический канал уведомлений не настроен; нужен проверенный ручной процесс или настройка канала.') +
+      systemState('Платная AI-модель', readiness.paid_ai_model_configured ? 'check' : 'warning', readiness.paid_ai_model_configured ? 'Платная модель указана; соединение и стоимость ещё нужно проверить.' : 'Используется бесплатная модель или не настроен API-ключ.');
     $('system-tables').innerHTML = systemTableList(tables);
     $('system-schema-summary').textContent = tableCount + ' / ' + totalTables + ' таблиц';
     $('system-settings').innerHTML =
