@@ -195,8 +195,13 @@
         request_id:trackingId()
       });
       const answer = result.reply || 'Не удалось получить ответ. Попробуйте ещё раз.';
-      pending.textContent = answer; history.push({role:'assistant', content:answer});
+      pending.classList.remove('aaw-typing');
+      pending.removeAttribute('aria-label');
+      pending.textContent = answer;
+      history.push({role:'assistant', content:answer});
     } catch (error) {
+      pending.classList.remove('aaw-typing');
+      pending.removeAttribute('aria-label');
       pending.textContent = error.status === 429
         ? error.message
         : 'Не удалось связаться с консультантом. Попробуйте позже или оставьте заявку.';
@@ -208,13 +213,18 @@
     }
   }
   let panelCloseTimer = 0;
+  let panelOpenFrame = 0;
   function setPanelOpen(open) {
     const panel = $('aaw-panel');
     if (panelCloseTimer) window.clearTimeout(panelCloseTimer);
+    if (panelOpenFrame) window.cancelAnimationFrame(panelOpenFrame);
     if (open) {
       panel.style.display = 'flex';
       panel.setAttribute('aria-hidden', 'false');
-      window.requestAnimationFrame(() => panel.classList.add('aaw-visible'));
+      panelOpenFrame = window.requestAnimationFrame(() => {
+        panelOpenFrame = 0;
+        if (panel.getAttribute('aria-hidden') === 'false') panel.classList.add('aaw-visible');
+      });
     } else {
       panel.classList.remove('aaw-visible');
       panel.setAttribute('aria-hidden', 'true');
@@ -283,8 +293,10 @@
     }
   });
 
-  // Load per-company name, greeting and theme from the backend.
-  fetch(apiBase + '/api/config?client_id=' + encodeURIComponent(clientId))
+  // Load per-company display settings with a bounded wait; defaults remain usable.
+  const configController = new AbortController();
+  const configTimeoutId = window.setTimeout(() => configController.abort(), 10000);
+  fetch(apiBase + '/api/config?client_id=' + encodeURIComponent(clientId), { signal:configController.signal })
     .then(response => { if (!response.ok) throw new Error('Config HTTP ' + response.status); return response.json(); })
     .then(config => {
       if (config.theme_color) root.style.setProperty('--aaw-color', config.theme_color);
@@ -296,5 +308,6 @@
         $('aaw-company-privacy').hidden = false;
       }
     })
-    .catch(error => console.error('AI-Assist config error:', error));
+    .catch(error => console.error('AI-Assist config error:', error))
+    .finally(() => window.clearTimeout(configTimeoutId));
 })();
