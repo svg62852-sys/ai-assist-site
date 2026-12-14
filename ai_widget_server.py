@@ -903,20 +903,20 @@ html.js-reveal .reveal.is-visible{opacity:1;translate:0 0}
     </footer>
   </main>
 
-  <button id="ai-launcher" onclick="toggleWidget()">💬 Консультант</button>
-  <div id="ai-chat-box">
+  <button id="ai-launcher" type="button" aria-expanded="false" aria-controls="ai-chat-box" onclick="toggleWidget()">💬 Консультант</button>
+  <div id="ai-chat-box" role="dialog" aria-modal="false" aria-labelledby="w-chat-title" aria-hidden="true">
     <div class="chat-head">
-      <div><span>Демо-консультант AI-Assist</span><small>Пример диалога на сайте платформы</small></div>
-      <button class="close-btn" onclick="toggleWidget()">×</button>
+      <div><span id="w-chat-title">Демо-консультант AI-Assist</span><small>Пример диалога на сайте платформы</small></div>
+      <button class="close-btn" type="button" aria-label="Закрыть демонстрационный чат" onclick="toggleWidget()">×</button>
     </div>
     <div class="chat-msgs" id="w-messages" role="log" aria-live="polite" aria-relevant="additions">
       <div class="d-msg bot">Здравствуйте! Спросите про тарифы, сроки или оставьте заявку на бесплатный тест под ваш сайт.</div>
     </div>
     <div class="demo-prompts">
       <button class="p-chip" onclick="sendWidgetQuick('Какие есть тарифы?')">Тарифы</button>
-      <button class="p-chip" onclick="toggleWidgetLead()" style="background:var(--green-soft);color:var(--green)">Оставить заявку</button>
+      <button class="p-chip" id="w-lead-toggle" type="button" aria-controls="w-lead" aria-expanded="false" onclick="toggleWidgetLead()" style="background:var(--green-soft);color:var(--green)">Оставить заявку</button>
     </div>
-    <div class="lead-box" id="w-lead">
+    <div class="lead-box" id="w-lead" aria-hidden="true">
       <input id="w-website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px" placeholder="Оставьте поле пустым" />
       <label class="sr-only" for="w-name">Ваше имя</label>
       <input id="w-name" type="text" maxlength="100" autocomplete="name" placeholder="Ваше имя" required />
@@ -926,8 +926,8 @@ html.js-reveal .reveal.is-visible{opacity:1;translate:0 0}
       <div id="w-lead-status" role="status" style="font-size:12px;color:#047857"></div>
     </div>
     <div class="demo-input">
-      <input id="w-input" placeholder="Напишите вопрос..." onkeydown="if(event.key==='Enter') sendWidgetMsg()" />
-      <button class="btn btn-dark" onclick="sendWidgetMsg()">➤</button>
+      <input id="w-input" aria-label="Ваш вопрос демонстрационному консультанту" placeholder="Напишите вопрос..." onkeydown="if(event.key==='Enter') sendWidgetMsg()" />
+      <button id="w-send" class="btn btn-dark" type="button" aria-label="Отправить сообщение" onclick="sendWidgetMsg()">➤</button>
     </div>
   </div>
 
@@ -941,6 +941,7 @@ html.js-reveal .reveal.is-visible{opacity:1;translate:0 0}
     const heroHistory = [];
     let heroBusy = false;
     const widgetHistory = [];
+    let widgetBusy = false;
     let widgetLeadSignature = '';
     let widgetLeadRequestId = '';
     let inlineLeadSignature = '';
@@ -1028,26 +1029,53 @@ html.js-reveal .reveal.is-visible{opacity:1;translate:0 0}
 
     function toggleWidget() {
       const box = document.getElementById('ai-chat-box');
-      box.style.display = box.style.display === 'flex' ? 'none' : 'flex';
+      const launcher = document.getElementById('ai-launcher');
+      const open = box.style.display !== 'flex';
+      box.style.display = open ? 'flex' : 'none';
+      box.setAttribute('aria-hidden', String(!open));
+      launcher.setAttribute('aria-expanded', String(open));
+      if (open) document.getElementById('w-input').focus();
+      else launcher.focus();
     }
     function toggleWidgetLead() {
       const form = document.getElementById('w-lead');
-      form.style.display = form.style.display === 'flex' ? 'none' : 'flex';
+      const button = document.getElementById('w-lead-toggle');
+      const open = form.style.display !== 'flex';
+      form.style.display = open ? 'flex' : 'none';
+      form.setAttribute('aria-hidden', String(!open));
+      button.setAttribute('aria-expanded', String(open));
+      if (open) document.getElementById('w-name').focus();
     }
-    function sendWidgetQuick(q) { document.getElementById('w-input').value = q; sendWidgetMsg(); }
+    function sendWidgetQuick(q) {
+      if (widgetBusy) return;
+      document.getElementById('w-input').value = q;
+      sendWidgetMsg();
+    }
 
     async function sendWidgetMsg() {
       const inp = document.getElementById('w-input');
+      const sendButton = document.getElementById('w-send');
       const text = inp.value.trim();
-      if (!text) return;
+      if (!text || widgetBusy) return;
+      widgetBusy = true;
       inp.value = '';
+      inp.disabled = true;
+      inp.setAttribute('aria-busy', 'true');
+      sendButton.disabled = true;
       const box = document.getElementById('w-messages');
       addMsgTo(box, text, 'user');
       widgetHistory.push({ role: 'user', content: text });
       const loading = addMsgTo(box, 'Печатает...', 'bot');
-      const reply = await askBackend('studio', widgetHistory.slice(-8));
-      loading.textContent = reply;
-      widgetHistory.push({ role: 'assistant', content: reply });
+      try {
+        const reply = await askBackend('studio', widgetHistory.slice(-8));
+        loading.textContent = reply;
+        widgetHistory.push({ role: 'assistant', content: reply });
+      } finally {
+        widgetBusy = false;
+        inp.disabled = false;
+        inp.removeAttribute('aria-busy');
+        sendButton.disabled = false;
+      }
     }
 
     async function askBackend(niche, history) {
