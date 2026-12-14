@@ -629,6 +629,17 @@ class AdminPanel:
                         + " ORDER BY created_at DESC LIMIT %s",
                         (*values, limit),
                     ).fetchall()
+                    if path == "/api/admin/leads/export":
+                        self._write_admin_audit(
+                            conn,
+                            "leads.exported",
+                            "leads",
+                            None,
+                            {
+                                "row_count": len(rows),
+                                "filters": {"client_id": client_id, "status": status},
+                            },
+                        )
 
                 if path == "/api/admin/leads/export":
                     output = io.StringIO(newline="")
