@@ -236,6 +236,63 @@ def maybe_cleanup_expired_data() -> None:
             LAST_RETENTION_CLEANUP = time.monotonic() if cleanup_succeeded else time.monotonic() - (23 * 60 * 60)
 
 
+SYSTEM_REQUIRED_TABLES = (
+    "ai_assist_clients",
+    "ai_assist_leads",
+    "ai_assist_usage_events",
+    "ai_assist_admin_sessions",
+    "ai_assist_admin_audit_logs",
+    "ai_assist_rate_limits",
+)
+
+
+def build_admin_system_status(
+    database_connected: bool,
+    database_latency_ms: float | None,
+    database_tables: dict[str, bool],
+) -> dict:
+    """Build a safe operator-only status payload without exposing credential values."""
+    tables = {
+        table_name: bool(database_tables.get(table_name, False))
+        for table_name in SYSTEM_REQUIRED_TABLES
+    }
+    schema_ready = all(tables.values())
+    ai_key_configured = bool(OPENROUTER_API_KEY)
+    using_development_model = LLM_MODEL.lower() == "openrouter/free"
+    telegram_configured = bool(TELEGRAM_BOT_TOKEN)
+    fallback_chat_configured = bool(ADMIN_TELEGRAM_CHAT_ID)
+
+    return {
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "database": {
+            "connected": bool(database_connected),
+            "latency_ms": round(max(0.0, float(database_latency_ms)), 1)
+            if database_latency_ms is not None else None,
+            "schema_ready": schema_ready,
+            "tables": tables,
+        },
+        "ai": {
+            "api_key_configured": ai_key_configured,
+            "model": LLM_MODEL[:120],
+            "development_model": using_development_model,
+            "paid_model_configured": ai_key_configured and not using_development_model,
+        },
+        "notifications": {
+            "telegram_bot_configured": telegram_configured,
+            "fallback_chat_configured": fallback_chat_configured,
+        },
+        "rate_limits": {
+            "storage": "postgresql",
+            "shared_table_ready": tables["ai_assist_rate_limits"],
+        },
+        "retention": {
+            "lead_and_usage_months": DATA_RETENTION_MONTHS,
+            "admin_audit_days": ADMIN_AUDIT_RETENTION_DAYS,
+        },
+        "ai_timeout_seconds": AI_TIMEOUT_SECONDS,
+    }
+
+
 def init_database() -> bool:
     """Create the leads table if it does not exist. Safe to run on every deploy."""
     if not DATABASE_URL:
@@ -587,6 +644,37 @@ class Handler(BaseHTTPRequestHandler):
 
         if parsed.path == "/admin" or parsed.path == "/admin/":
             ADMIN.serve_page(self)
+            return
+
+        if parsed.path == "/api/admin/system":
+            if not ADMIN._require_admin(self):
+                return
+            started_at = time.perf_counter()
+            try:
+                placeholders = ", ".join(
+                    "to_regclass(%s) IS NOT NULL" for _ in SYSTEM_REQUIRED_TABLES
+                )
+                params = tuple("public." + name for name in SYSTEM_REQUIRED_TABLES)
+                with db_connect() as conn:
+                    row = conn.execute(
+                        "SELECT " + placeholders,
+                        params,
+                    ).fetchone()
+                tables = {
+                    name: bool(row[index])
+                    for index, name in enumerate(SYSTEM_REQUIRED_TABLES)
+                } if row else {}
+                latency_ms = (time.perf_counter() - started_at) * 1000
+                self.send_json(
+                    200,
+                    build_admin_system_status(True, latency_ms, tables),
+                )
+            except Exception as exc:
+                print("Admin system status check failed:", repr(exc))
+                self.send_json(
+                    200,
+                    build_admin_system_status(False, None, {}),
+                )
             return
 
         if parsed.path == "/api/admin/telegram/chats":
