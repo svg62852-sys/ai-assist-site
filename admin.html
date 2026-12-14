@@ -132,7 +132,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @keyframes login-arrive{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:1050px){.shell{grid-template-columns:220px minmax(0,1fr)}.main{padding-left:22px;padding-right:22px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:820px){.sidebar{position:relative;height:auto;min-height:0;border-right:0;border-bottom:1px solid rgba(255,255,255,.07);box-shadow:none}.main{padding:22px 14px 40px}.onboarding-checklist{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar{padding-bottom:17px}}
-@media(max-width:520px){.grid{grid-template-columns:1fr}.login-card{padding:28px 23px}.main{padding-left:12px;padding-right:12px}.panel{padding:15px}.toolbar{align-items:stretch}.toolbar input,.toolbar select{width:100%}.form-actions>.btn{flex:1}}
+@media(max-width:520px){.grid{grid-template-columns:1fr}.system-checks,.system-table-list,.system-settings{grid-template-columns:1fr}.login-card{padding:28px 23px}.main{padding-left:12px;padding-right:12px}.panel{padding:15px}.toolbar{align-items:stretch}.toolbar input,.toolbar select{width:100%}.form-actions>.btn{flex:1}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}.stat,.client-card,.btn{transform:none!important}}
 </style>
 </head>
@@ -511,7 +511,7 @@ async function loadAudit() {
   }
 }
 function systemState(label, state, detail) {
-  const stateLabels = {ok:'В норме',warning:'Внимание',error:'Проблема'};
+  const stateLabels = {ok:'В норме',warning:'Внимание',error:'Проблема',check:'Не проверено'};
   return '<article class="system-check">' +
     '<div class="system-check-head"><span class="system-check-title">' + esc(label) + '</span>' +
     '<span class="system-state ' + esc(state) + '">' + esc(stateLabels[state] || 'Проверка') + '</span></div>' +
@@ -552,13 +552,13 @@ async function loadSystemStatus() {
     const totalTables = Object.keys(tables).length;
     const dbLatency = Number.isFinite(Number(db.latency_ms)) ? Number(db.latency_ms) + ' мс' : 'не измерено';
     const dbState = db.connected && db.schema_ready ? 'ok' : 'error';
-    const providerState = !ai.api_key_configured || ai.development_model ? 'warning' : 'ok';
+    const providerState = !ai.api_key_configured || ai.development_model ? 'warning' : 'check';
     const providerDetail = !ai.api_key_configured
       ? 'Ключ AI-провайдера не настроен. Значение ключа не читается и не показывается.'
       : (ai.development_model
         ? 'Ключ задан, но используется openrouter/free. Для платного пилота нужна проверенная стабильная модель.'
         : 'Ключ настроен и указана модель ' + ai.model + '. Реальное соединение с AI-провайдером этой проверкой не тестировалось.');
-    const telegramState = telegram.telegram_bot_configured ? 'ok' : 'warning';
+    const telegramState = telegram.telegram_bot_configured ? 'check' : 'warning';
     const telegramDetail = telegram.telegram_bot_configured
       ? (telegram.fallback_chat_configured
         ? 'Токен и резервный чат настроены. Доставка тестовым сообщением не проверялась.'
@@ -578,7 +578,7 @@ async function loadSystemStatus() {
       systemSetting('Техническое хранение заявок и аналитики', retention.lead_and_usage_months + ' мес.') +
       systemSetting('Техническое хранение журнала действий', retention.admin_audit_days + ' дней') +
       systemSetting('Модель AI в конфигурации', ai.model || 'не указана') +
-      systemSetting('Таймаут AI-запроса', (result.ai_timeout_seconds || '—') + ' сек.');
+      systemSetting('Таймаут AI-запроса', (result.ai_timeout_seconds ?? '—') + ' сек.');
     $('system-checked-at').textContent = 'Проверено: ' + date(result.checked_at);
   } catch (error) {
     $('system-checks').innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
