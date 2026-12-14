@@ -439,13 +439,10 @@ def get_telegram_chats() -> list[dict]:
     return list(chats.values())[-20:]
 
 
-def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
-    if not OPENROUTER_API_KEY:
-        return "AI-консультант временно не настроен. Пожалуйста, оставьте заявку.", False
-
+def sanitize_chat_history(history: object) -> list[dict]:
+    """Keep only bounded user/assistant messages before forwarding to an AI provider."""
     if not isinstance(history, list):
-        history = []
-
+        return []
     safe_history = []
     for item in history[-10:]:
         if not isinstance(item, dict):
@@ -454,7 +451,14 @@ def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
         content = item.get("content")
         if role in ("user", "assistant") and isinstance(content, str):
             safe_history.append({"role": role, "content": content[:2000]})
+    return safe_history
 
+
+def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
+    if not OPENROUTER_API_KEY:
+        return "AI-консультант временно не настроен. Пожалуйста, оставьте заявку.", False
+
+    safe_history = sanitize_chat_history(history)
     messages = [{"role": "system", "content": system_prompt[:12000]}] + safe_history
     payload = json.dumps(
         {
