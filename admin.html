@@ -138,6 +138,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
       <button class="active" data-view="overview"><span>▦</span>Обзор</button>
       <button data-view="clients"><span>▣</span>Компании</button>
       <button data-view="leads"><span>☷</span>Заявки</button>
+      <button data-view="audit"><span>◷</span>Журнал действий</button>
     </nav>
     <div class="sidebar-foot">Административная система<br>AI-Assist · Workspace</div>
   </aside>
@@ -249,6 +250,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
         <div id="leads-list"></div>
       </div>
     </section>
+
+    <section id="view-audit" class="hidden">
+      <div class="panel-head">
+        <div>
+          <h2 class="section-title">Журнал действий</h2>
+          <div class="muted small">Последние 100 событий администратора. Конфиденциальные данные и содержимое заявок не записываются.</div>
+        </div>
+        <button id="refresh-audit" class="btn">Обновить</button>
+      </div>
+      <div class="panel">
+        <div id="audit-list"><div class="empty">Загружаем журнал…</div></div>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -281,10 +295,11 @@ function showApp() { $('login').classList.add('hidden'); $('app').classList.remo
 function setView(view) {
   currentView = view;
   document.querySelectorAll('.nav [data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-  ['overview','clients','leads','editor'].forEach(v => $('view-' + v).classList.toggle('hidden', v !== view));
-  $('page-title').textContent = ({overview:'Обзор',clients:'Компании',leads:'Заявки',editor:'Настройки компании'})[view] || 'AI-Assist';
+  ['overview','clients','leads','editor','audit'].forEach(v => $('view-' + v).classList.toggle('hidden', v !== view));
+  $('page-title').textContent = ({overview:'Обзор',clients:'Компании',leads:'Заявки',editor:'Настройки компании',audit:'Журнал действий'})[view] || 'AI-Assist';
   if (view === 'leads') loadLeads();
   if (view === 'clients') renderClients();
+  if (view === 'audit') loadAudit();
 }
 function leadTable(rows) {
   if (!rows.length) return '<div class="empty">Заявок пока нет.</div>';
@@ -407,6 +422,48 @@ async function loadLeads() {
     $('leads-list').innerHTML = managedLeadTable(result.leads || []);
   } catch (e) {
     $('leads-list').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+  }
+}
+function auditActionLabel(action) {
+  return ({
+    'admin.login_succeeded':'Вход администратора',
+    'admin.logout':'Выход администратора',
+    'company.created':'Создание компании',
+    'company.updated':'Изменение компании',
+    'lead.updated':'Обновление заявки',
+    'lead.deleted':'Удаление заявки',
+    'leads.exported':'Экспорт заявок'
+  })[action] || action || 'Действие';
+}
+function auditDetails(details) {
+  const d = details && typeof details === 'object' ? details : {};
+  const parts = [];
+  if (d.client_id) parts.push('Компания: ' + esc(d.client_id));
+  if (d.status) {
+    const statuses = {new:'Новая',in_progress:'В работе',done:'Завершена',trial:'Тестовый период',active:'Активный',paused:'Приостановлен',closed:'Завершён'};
+    parts.push('Статус: ' + esc(statuses[d.status] || d.status));
+  }
+  if (Array.isArray(d.saved_fields) && d.saved_fields.length) parts.push('Сохранено полей: ' + d.saved_fields.length);
+  if (Number.isInteger(d.row_count)) parts.push('Строк CSV: ' + d.row_count);
+  if (d.filters && typeof d.filters === 'object') {
+    if (d.filters.client_id) parts.push('Фильтр компании: ' + esc(d.filters.client_id));
+    if (d.filters.status) parts.push('Фильтр статуса: ' + esc(d.filters.status));
+  }
+  return parts.length ? parts.join(' · ') : '—';
+}
+function auditTable(rows) {
+  if (!rows.length) return '<div class="empty">Событий пока нет. Важные действия администратора появятся здесь.</div>';
+  const targets = {company:'Компания',lead:'Заявка',leads:'Заявки',session:'Сессия'};
+  return '<div class="table-wrap"><table><thead><tr><th>Дата</th><th>Действие</th><th>Объект</th><th>Детали</th></tr></thead><tbody>' +
+    rows.map(x => '<tr><td>' + esc(date(x.created_at)) + '</td><td><strong>' + esc(auditActionLabel(x.action)) + '</strong><div class="muted small">' + esc(x.action) + '</div></td><td>' + esc(targets[x.target_type] || x.target_type || '—') + (x.target_id ? '<div class="muted small">#' + esc(x.target_id) + '</div>' : '') + '</td><td>' + auditDetails(x.details) + '</td></tr>').join('') +
+    '</tbody></table></div>';
+}
+async function loadAudit() {
+  try {
+    const result = await api('/api/admin/audit');
+    $('audit-list').innerHTML = auditTable(result.events || []);
+  } catch (error) {
+    $('audit-list').innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
   }
 }
 function onboardingChecklistValues() {
@@ -554,6 +611,7 @@ $('telegram-chats').addEventListener('click', event => {
   $('telegram-chats').textContent = 'Chat ID выбран. Не забудь сохранить компанию.';
 });
 $('refresh-leads').addEventListener('click', loadLeads);
+$('refresh-audit').addEventListener('click', loadAudit);
 $('search-leads').addEventListener('click', loadLeads);
 $('lead-search').addEventListener('keydown', event => { if (event.key === 'Enter') loadLeads(); });
 $('lead-filter').addEventListener('change', loadLeads);
