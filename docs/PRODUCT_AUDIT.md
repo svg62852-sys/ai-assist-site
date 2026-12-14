@@ -24,6 +24,7 @@ The current strongest use case is a managed pilot: configure a company, attach a
 | Notifications | Telegram code and admin chat discovery; requires a bot token and an available BotFather bot | Not configured |
 | Public website | Premium responsive layout, sample chat demo, calculator, pricing, FAQ, demo request form | Implemented; visual QA still required |
 | Admin workspace | Company editor, overview, leads, CRM fields and setup checklist | Implemented |
+| Admin audit history | Persistent event log for company changes, lead updates/deletions, CSV exports, login and logout | Implemented; central operator only |
 | Privacy template | Public template describes data paths and vendors | Draft only; contains operator placeholders |
 | External embedding | A user-reported test passed on an Emergent preview domain | One preview integration tested; not platform-wide certification |
 
@@ -60,7 +61,8 @@ The current strongest use case is a managed pilot: configure a company, attach a
 - Production still needs WAF/CDN controls, monitoring/alerting, backup/restore drills, secret rotation, least-privilege access, MFA and incident response.
 - Admin login currently fingerprints the socket peer address. Verify how Render presents client addresses in production before relying on per-IP throttling; do not blindly trust an unverified forwarded-IP header.
 - Add automated deployment rollback and database migration verification.
-- Add an audit log for sensitive admin operations and an explicit retention policy for server/provider logs.
+- The central admin now has a PostgreSQL audit log for company create/update, lead status update/deletion, CSV export, login and logout. The UI displays the latest 100 events. Metadata is allow-listed and excludes contacts, manager notes, prompts and passwords. This is operational traceability, not a tamper-evident audit service; define log retention and protect database access.
+- Define and verify an explicit retention policy for server and AI-provider logs.
 
 ### 6. Customer workflow and integrations
 - Customer onboarding is currently performed manually in the operator admin panel.
@@ -98,7 +100,7 @@ The current strongest use case is a managed pilot: configure a company, attach a
 - Self-serve company provisioning, domain verification, prompt setup and widget preview.
 - Subscription billing, invoices/receipts, tax and payment reconciliation.
 - Usage and cost ledger, per-tenant caps, payment failure handling and automatic lifecycle states.
-- Distributed rate limiting, monitoring, SLO/SLA, backups, tested restoration, audit logs and incident process.
+- Distributed rate limiting, monitoring, SLO/SLA, backups, tested restoration, tenant-scoped multi-user audit logs and incident process.
 - CRM/webhook integrations and multilingual support.
 - Security review and load/performance test before broad release.
 
