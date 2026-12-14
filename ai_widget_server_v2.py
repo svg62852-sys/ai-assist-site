@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlparse
 import psycopg
 
 from ai_widget_server import HTML_PAGE, NICHE_PROMPTS
-from admin_panel import AdminPanel
+from admin_panel import AdminPanel, company_activation_issues
 from rate_limit import persistent_rate_limit_allows as _persistent_rate_limit_allows
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -87,11 +87,13 @@ def get_client(client_id: str | None) -> dict | None:
 
 
 def client_is_available(config: dict | None) -> bool:
-    """Only trial and active clients may serve public widget requests."""
+    """Trial clients serve demos; active clients must pass the full pilot readiness gate."""
     if not isinstance(config, dict):
         return False
     status = str(config.get("account_status", "trial")).strip().lower()
-    return status in ("trial", "active")
+    if status == "trial":
+        return True
+    return status == "active" and config.get("activation_ready") is True
 
 
 def origin_allowed(origin: str | None, config: dict | None) -> bool:
