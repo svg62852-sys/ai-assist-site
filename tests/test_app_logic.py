@@ -1,9 +1,12 @@
 """Fast, deterministic tests for AI-Assist's request and client-access rules."""
 import unittest
+from unittest import mock
 import uuid
 
 from ai_widget_server import HTML_PAGE
-from admin_panel import AdminPanel, LOGIN_FAILED_ATTEMPTS, LOGIN_ATTEMPTS_LOCK
+from admin_panel import AdminPanel
+from rate_limit import persistent_rate_limit_allows, persistent_rate_limit_reset, rate_limit_key_hash
+import rate_limit
 from ai_widget_server_v2 import (
     CLIENTS,
     TRACKING_ID_RE,
@@ -51,25 +54,73 @@ class ClientAccessTests(unittest.TestCase):
         self.assertFalse(origin_allowed(None, config))
 
 
-class AdminLoginThrottleTests(unittest.TestCase):
-    class Handler:
-        client_address = ("203.0.113.19", 54321)
+class PersistentRateLimitTests(unittest.TestCase):
+    class FakeCursor:
+        def __init__(self, row=None):
+            self.row = row
 
-    def test_eight_failed_attempts_block_and_success_can_clear(self):
-        panel = AdminPanel(db_connect=None, clients={})
-        handler = self.Handler()
-        key = panel._login_fingerprint(handler)
-        try:
-            with LOGIN_ATTEMPTS_LOCK:
-                LOGIN_FAILED_ATTEMPTS.pop(key, None)
-            for _ in range(8):
-                panel._record_login_failure(handler)
-            self.assertFalse(panel._login_attempt_allowed(handler))
-            panel._clear_login_failures(handler)
-            self.assertTrue(panel._login_attempt_allowed(handler))
-        finally:
-            with LOGIN_ATTEMPTS_LOCK:
-                LOGIN_FAILED_ATTEMPTS.pop(key, None)
+        def fetchone(self):
+            return self.row
+
+    class FakeConnection:
+        def __init__(self, count=1):
+            self.count = count
+            self.statements = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def execute(self, sql, params=None):
+            self.statements.append((sql, params))
+            if "INSERT INTO ai_assist_rate_limits" in sql:
+                return PersistentRateLimitTests.FakeCursor((self.count,))
+            return PersistentRateLimitTests.FakeCursor()
+
+    def test_rate_limit_key_is_a_hash_not_the_original_identifier(self):
+        raw_identifier = "visitor-private-value"
+        fingerprint = rate_limit_key_hash(raw_identifier)
+        self.assertEqual(len(fingerprint), 64)
+        self.assertNotIn(raw_identifier, fingerprint)
+
+    def test_persistent_limiter_allows_the_limit_then_blocks(self):
+        allowed_connection = self.FakeConnection(count=8)
+        blocked_connection = self.FakeConnection(count=9)
+
+        with mock.patch.object(rate_limit, "_LAST_CLEANUP", 0.0):
+            with mock.patch.object(rate_limit.time, "monotonic", return_value=1000.0):
+                self.assertTrue(persistent_rate_limit_allows(
+                    lambda: allowed_connection, "admin-login", "203.0.113.19", 8, 900
+                ))
+        with mock.patch.object(rate_limit, "_LAST_CLEANUP", 1000.0):
+            with mock.patch.object(rate_limit.time, "monotonic", return_value=1001.0):
+                self.assertFalse(persistent_rate_limit_allows(
+                    lambda: blocked_connection, "admin-login", "203.0.113.19", 8, 900
+                ))
+
+        sql, params = next(
+            (sql, params) for sql, params in allowed_connection.statements
+            if "INSERT INTO ai_assist_rate_limits" in sql
+        )
+        self.assertIn("ON CONFLICT", sql)
+        self.assertEqual(params[0], "admin-login")
+        self.assertEqual(params[1], rate_limit_key_hash("203.0.113.19"))
+        self.assertNotIn("203.0.113.19", str(params))
+
+    def test_persistent_limiter_rejects_invalid_limits(self):
+        with self.assertRaises(ValueError):
+            persistent_rate_limit_allows(lambda: None, "widget", "visitor", 0, 60)
+        with self.assertRaises(ValueError):
+            persistent_rate_limit_allows(lambda: None, "bad bucket!", "visitor", 1, 60)
+
+    def test_successful_login_counter_can_be_reset(self):
+        connection = self.FakeConnection()
+        persistent_rate_limit_reset(lambda: connection, "admin-login", "203.0.113.19")
+        sql, params = connection.statements[0]
+        self.assertIn("DELETE FROM ai_assist_rate_limits", sql)
+        self.assertEqual(params, ("admin-login", rate_limit_key_hash("203.0.113.19")))
 
 
 class RequestSafetyTests(unittest.TestCase):

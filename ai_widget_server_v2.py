@@ -22,6 +22,7 @@ import psycopg
 
 from ai_widget_server import HTML_PAGE, NICHE_PROMPTS
 from admin_panel import AdminPanel
+from rate_limit import persistent_rate_limit_allows as _persistent_rate_limit_allows
 
 BASE_DIR = Path(__file__).resolve().parent
 WIDGET_FILE = BASE_DIR / "widget.js"
@@ -149,6 +150,24 @@ def ensure_database_schema(conn) -> None:
     )
     conn.execute(
         """
+        CREATE TABLE IF NOT EXISTS ai_assist_rate_limits (
+            bucket VARCHAR(40) NOT NULL,
+            key_hash CHAR(64) NOT NULL,
+            window_started_at TIMESTAMPTZ NOT NULL,
+            request_count INTEGER NOT NULL DEFAULT 0,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (bucket, key_hash)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_ai_assist_rate_limits_updated
+        ON ai_assist_rate_limits (updated_at)
+        """
+    )
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS ai_assist_usage_events (
             id BIGSERIAL PRIMARY KEY,
             client_id VARCHAR(64) NOT NULL,
@@ -197,6 +216,9 @@ def maybe_cleanup_expired_data() -> None:
                     (DATA_RETENTION_MONTHS,),
                 )
                 conn.execute("DELETE FROM ai_assist_admin_sessions WHERE expires_at <= NOW()")
+                conn.execute(
+                    "DELETE FROM ai_assist_rate_limits WHERE updated_at < NOW() - INTERVAL '1 hour'"
+                )
             cleanup_succeeded = True
             print(f"Data retention cleanup completed: {DATA_RETENTION_MONTHS} months.")
         except Exception as exc:
@@ -687,10 +709,25 @@ class Handler(BaseHTTPRequestHandler):
 
                 session_id = str(data.get("session_id", "")).strip()
                 visitor_key = session_id if TRACKING_ID_RE.fullmatch(session_id) else self.client_address[0]
-                if not rate_limit_allows("chat-session", f"{client_id}:{visitor_key}", 30, 60):
+                try:
+                    session_allowed = _persistent_rate_limit_allows(
+                        db_connect, "chat-session", f"{client_id}:{visitor_key}", 30, 60
+                    )
+                    client_allowed = _persistent_rate_limit_allows(
+                        db_connect, "chat-client", client_id, 300, 60
+                    )
+                except Exception as exc:
+                    print("Persistent chat rate limit unavailable:", repr(exc))
+                    self.send_json(
+                        503,
+                        {"error": "Сервис временно недоступен. Попробуйте позже."},
+                        allowed_origin=origin,
+                    )
+                    return
+                if not session_allowed:
                     self.send_json(429, {"error": "Слишком много сообщений за короткое время. Попробуйте через минуту."}, allowed_origin=origin)
                     return
-                if not rate_limit_allows("chat-client", client_id, 300, 60):
+                if not client_allowed:
                     self.send_json(429, {"error": "У этого AI-консультанта сейчас высокая нагрузка. Попробуйте чуть позже."}, allowed_origin=origin)
                     return
 
@@ -732,7 +769,15 @@ class Handler(BaseHTTPRequestHandler):
             # Public homepage demo is separately rate-limited and is not stored in client analytics.
             public_session = str(data.get("session_id", "")).strip()
             visitor_key = public_session if TRACKING_ID_RE.fullmatch(public_session) else self.client_address[0]
-            if not rate_limit_allows("public-demo", visitor_key, 20, 60):
+            try:
+                demo_allowed = _persistent_rate_limit_allows(
+                    db_connect, "public-demo", visitor_key, 20, 60
+                )
+            except Exception as exc:
+                print("Persistent public-demo rate limit unavailable:", repr(exc))
+                self.send_json(503, {"error": "Демо временно недоступно. Попробуйте позже."})
+                return
+            if not demo_allowed:
                 self.send_json(429, {"error": "Слишком много запросов. Попробуйте через минуту."})
                 return
             niche = data.get("niche", "studio")
@@ -768,10 +813,25 @@ class Handler(BaseHTTPRequestHandler):
             session_id = str(data.get("session_id", "")).strip()
             visitor_key = session_id if TRACKING_ID_RE.fullmatch(session_id) else self.client_address[0]
             rate_key = f"{saved_client_id}:{visitor_key}:{origin or 'direct'}"
-            if not rate_limit_allows("lead-visitor", rate_key, 5, 600):
+            try:
+                visitor_allowed = _persistent_rate_limit_allows(
+                    db_connect, "lead-visitor", rate_key, 5, 600
+                )
+                company_allowed = _persistent_rate_limit_allows(
+                    db_connect, "lead-company", saved_client_id, 60, 600
+                )
+            except Exception as exc:
+                print("Persistent lead rate limit unavailable:", repr(exc))
+                self.send_json(
+                    503,
+                    {"error": "Форма временно недоступна. Попробуйте позже."},
+                    allowed_origin=origin if client_id else None,
+                )
+                return
+            if not visitor_allowed:
                 self.send_json(429, {"error": "Слишком много заявок. Попробуйте позже."}, allowed_origin=origin if client_id else None)
                 return
-            if not rate_limit_allows("lead-company", saved_client_id, 60, 600):
+            if not company_allowed:
                 self.send_json(429, {"error": "Форма временно перегружена. Попробуйте позже."}, allowed_origin=origin if client_id else None)
                 return
 

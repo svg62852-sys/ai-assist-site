@@ -16,7 +16,7 @@ The current strongest use case is a managed pilot: configure a company, attach a
 | Multi-company configuration | Separate prompt, allowed origins, theme, monthly limit and account status per client | Implemented |
 | Lead capture | Name/contact form, Postgres persistence, source origin | Implemented |
 | Lead CRM | Search, status, manager note, deletion, CSV export | Implemented |
-| Usage controls | Monthly successful AI-response count, quota reservation, duplicate AI request ID rejection | Implemented |
+| Usage controls | Monthly successful AI-response count, quota reservation, duplicate AI request ID rejection, PostgreSQL-backed shared rate limits | Implemented; production load verification still required |
 | Setup workflow | Persistent 7-step per-company onboarding checklist | Implemented |
 | Client account status | Trial/active allowed; paused/closed blocked from public widget endpoints | Implemented in this change; production test still required |
 | Lead retry handling | Client-scoped idempotency key and unique database index | Implemented in this change; production retry test still required |
@@ -56,9 +56,9 @@ The current strongest use case is a managed pilot: configure a company, attach a
 - Never describe the internal monthly-fee field as automatic billing.
 
 ### 5. Operations and security
-- The anti-spam and admin login throttles are process-local and reset on restart. They are not distributed protection for multiple instances or DDoS defence.
-- Production needs persistent/shared rate limiting, WAF/CDN controls, monitoring/alerting, backup/restore drills, secret rotation, least-privilege access, MFA and incident response.
-- The login throttle is a basic single-process mitigation and must be tested behind Render's proxy before relying on its IP keying.
+- Public chat/demo/lead limits and admin-login throttling now use atomic PostgreSQL counters shared across application workers and survive process restarts. They depend on database availability and are application-level abuse controls, not WAF or DDoS protection.
+- Production still needs WAF/CDN controls, monitoring/alerting, backup/restore drills, secret rotation, least-privilege access, MFA and incident response.
+- Admin login currently fingerprints the socket peer address. Verify how Render presents client addresses in production before relying on per-IP throttling; do not blindly trust an unverified forwarded-IP header.
 - Add automated deployment rollback and database migration verification.
 - Add an audit log for sensitive admin operations and an explicit retention policy for server/provider logs.
 
