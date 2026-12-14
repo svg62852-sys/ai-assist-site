@@ -136,7 +136,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(max-width:520px){.grid{grid-template-columns:1fr}.system-checks,.system-table-list,.system-settings{grid-template-columns:1fr}.login-card{padding:28px 23px}.main{padding-left:12px;padding-right:12px}.panel{padding:15px}.toolbar{align-items:stretch}.toolbar input,.toolbar select{width:100%}.form-actions>.btn{flex:1}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}.stat,.client-card,.btn{transform:none!important}}
 
-/* Calm professional workspace aligned with the public brand. */
+/* New lead indicators: status-based, visible and calm. */
+.nav-count{display:inline-flex;align-items:center;justify-content:center;min-width:21px;height:21px;margin-left:7px;padding:0 6px;border-radius:999px;background:#f3d9cf;color:#8f402c;font-size:10px;font-style:normal;font-weight:800;line-height:1}
+.nav-count.hidden{display:none!important}
+.stat-new-leads{border-left:4px solid #a8442e}
+.stat-new-leads .stat-value{color:#8f402c}
+
+/* Calm professional workspace aligned with the public brand.
 :root{color-scheme:light;--ink:#20251f;--muted:#59645a;--line:#dcded4;--paper:#f4f1e8;--surface:#fffdf8;--forest:#284b36;--forest-soft:#e7eee6;--accent:#c95639}
 html{scroll-behavior:smooth;background:var(--paper)}
 body{color:var(--ink);background:var(--paper);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -248,7 +254,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
     <nav class="nav" aria-label="Навигация">
       <button class="active" data-view="overview"><span>▦</span>Обзор</button>
       <button data-view="clients"><span>▣</span>Компании</button>
-      <button data-view="leads"><span>☷</span>Заявки</button>
+      <button data-view="leads"><span>☷</span>Заявки <em id="nav-new-leads" class="nav-count hidden" aria-label="Новые заявки">0</em></button>
       <button data-view="audit"><span>◷</span>Журнал действий</button>
       <button data-view="system"><span>◈</span>Состояние сервиса</button>
     </nav>
@@ -264,6 +270,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
       <div class="grid">
         <div class="stat"><div class="stat-label">Активные компании</div><div id="stat-clients" class="stat-value">—</div></div>
         <div class="stat"><div class="stat-label">Всего заявок</div><div id="stat-leads" class="stat-value">—</div></div>
+        <div class="stat stat-new-leads"><div class="stat-label">Новые заявки</div><div id="stat-new-leads" class="stat-value">—</div><div class="hint">Ещё не взяты в работу</div></div>
         <div class="stat"><div class="stat-label">Заявки за 30 дней</div><div id="stat-recent" class="stat-value">—</div></div>
         <div class="stat"><div class="stat-label">Активные платные клиенты</div><div id="stat-paying" class="stat-value">—</div></div>
         <div class="stat"><div class="stat-label">Ежемесячная выручка по тарифам</div><div id="stat-monthly" class="stat-value">—</div><div class="hint">BYN · только активные клиенты</div></div>
@@ -446,6 +453,14 @@ function date(value) {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('ru-RU');
 }
+function setNewLeadCount(value) {
+  const count = Math.max(0, Number(value) || 0);
+  $('stat-new-leads').textContent = count.toLocaleString('ru-RU');
+  const badge = $('nav-new-leads');
+  badge.textContent = count > 99 ? '99+' : String(count);
+  badge.classList.toggle('hidden', count === 0);
+  badge.setAttribute('aria-label', count + ' новых заявок');
+}
 function showLogin() { $('login').classList.remove('hidden'); $('app').classList.add('hidden'); }
 function showApp() { $('login').classList.add('hidden'); $('app').classList.remove('hidden'); }
 function setView(view) {
@@ -536,6 +551,7 @@ async function loadDashboard() {
   clients = companyData.clients || [];
   $('stat-clients').textContent = stats.clients ?? 0;
   $('stat-leads').textContent = stats.leads ?? 0;
+  setNewLeadCount(stats.new_leads ?? 0);
   $('stat-recent').textContent = stats.leads_30_days ?? 0;
   const money = value => Number(value || 0).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' BYN';
   $('stat-paying').textContent = stats.paying_clients ?? 0;
@@ -954,6 +970,8 @@ $('leads-list').addEventListener('click', async event => {
         manager_note:row.querySelector('[data-lead-note]').value
       })
     });
+    const stats = await api('/api/admin/stats');
+    setNewLeadCount(stats.new_leads ?? 0);
     button.textContent = 'Сохранено';
   } catch (error) {
     button.textContent = 'Ошибка';
