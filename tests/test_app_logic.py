@@ -26,7 +26,9 @@ from ai_widget_server_v2 import (
 class ClientAccessTests(unittest.TestCase):
     def test_only_trial_and_active_clients_are_served(self):
         self.assertTrue(client_is_available({"account_status": "trial"}))
-        self.assertTrue(client_is_available({"account_status": "active"}))
+        self.assertTrue(client_is_available({"account_status": "active", "activation_ready": True}))
+        self.assertFalse(client_is_available({"account_status": "active", "activation_ready": False}))
+        self.assertFalse(client_is_available({"account_status": "active"}))
         self.assertFalse(client_is_available({"account_status": "paused"}))
         self.assertFalse(client_is_available({"account_status": "closed"}))
         self.assertFalse(client_is_available(None))
