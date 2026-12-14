@@ -195,7 +195,8 @@ class AdminPanel:
         rows = conn.execute(
             """
             SELECT client_id, name, subtitle, greeting, allowed_origins,
-                   theme_color, system_prompt, monthly_message_limit, telegram_chat_id, privacy_url
+                   theme_color, system_prompt, monthly_message_limit, telegram_chat_id,
+                   privacy_url, account_status
             FROM ai_assist_clients
             WHERE active = TRUE
             """
@@ -218,6 +219,7 @@ class AdminPanel:
                 "monthly_message_limit": int(row[7] or 0),
                 "telegram_chat_id": row[8] or "",
                 "privacy_url": row[9] or "",
+                "account_status": row[10] or "trial",
             }
         self.clients.clear()
         self.clients.update(refreshed)
@@ -294,7 +296,10 @@ class AdminPanel:
             try:
                 with self.db_connect() as conn:
                     clients_count = conn.execute(
-                        "SELECT COUNT(*) FROM ai_assist_clients WHERE active = TRUE"
+                        """
+                        SELECT COUNT(*) FROM ai_assist_clients
+                        WHERE active = TRUE AND account_status IN ('trial', 'active')
+                        """
                     ).fetchone()[0]
                     leads_count = conn.execute(
                         "SELECT COUNT(*) FROM ai_assist_leads"
