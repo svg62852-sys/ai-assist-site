@@ -33,19 +33,23 @@ Typography uses system sans-serif for controls and body text, with restrained Ge
 - Warm paper background, near-black text, terracotta action color, forest-green product UI.
 - Strong editorial headline and a product-led interactive demo.
 - Clear hierarchy: problem, process, features, illustrative calculator, pricing, FAQ, contact.
-- Subtle motion only; no ambient orbs, glowing grid, 3D tilt, or glass effects.
+- Deliberate editorial motion: reading-progress rail, one-time section reveals, active-section navigation, and message transitions. No ambient orbs, glowing grid, 3D tilt, glass effects, or decorative AI motifs.
+- Motion is non-essential, respects `prefers-reduced-motion`, and never hides content when motion APIs are unavailable.
+- The hero demo prevents parallel requests, disables controls while a reply is pending, and has a bounded request timeout.
 - Mobile navigation remains explicit and keyboard-operable.
 
 ### Embedded widget
 - Light, neutral message canvas with a clear brand-colored header.
 - Distinct, readable customer and assistant bubbles.
 - Large, obvious form controls and privacy links.
+- 44px minimum touch targets, safe-area spacing on mobile, animated open/close states, a typing status, and a 30-second request timeout.
 - Existing tenant theme color remains supported.
 
 ### Admin workspace
 - Forest sidebar, warm neutral canvas, white work surfaces.
 - Tables and forms prioritize density and scanning, not decoration.
 - Action buttons and status states use consistent semantic colors.
+- The navigation announces its current view, the active view has a short entrance transition, and tables remain horizontally scrollable on narrow screens.
 - Existing navigation, forms, IDs, and JavaScript behavior are preserved.
 
 ### Privacy page
