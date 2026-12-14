@@ -25,6 +25,7 @@ The current strongest use case is a managed pilot: configure a company, attach a
 | Public website | Premium responsive layout, sample chat demo, calculator, pricing, FAQ, demo request form | Implemented; visual QA still required |
 | Admin workspace | Company editor, overview, leads, CRM fields and setup checklist | Implemented |
 | Admin audit history | Persistent event log for company changes, lead updates/deletions, CSV exports, login and logout | Implemented; central operator only |
+| Operator system status | Authenticated view of database connection/schema, provider configuration flags, Telegram configuration, rate-limit table and retention settings | Implemented; external provider delivery is not probed |
 | Privacy template | Public template describes data paths and vendors | Draft only; contains operator placeholders |
 | External embedding | A user-reported test passed on an Emergent preview domain | One preview integration tested; not platform-wide certification |
 
@@ -62,6 +63,7 @@ The current strongest use case is a managed pilot: configure a company, attach a
 - Admin login currently fingerprints the socket peer address. Verify how Render presents client addresses in production before relying on per-IP throttling; do not blindly trust an unverified forwarded-IP header.
 - Add automated deployment rollback and database migration verification.
 - The central admin now has a PostgreSQL audit log for company create/update, lead status update/deletion, CSV export, login and logout. The UI displays the latest 100 events. Metadata is allow-listed and excludes contacts, manager notes, prompts and passwords. This is operational traceability, not a tamper-evident audit service; define log retention and protect database access.
+- The admin now includes an operator-only system status view that checks Neon connectivity and required tables, shows whether AI/Telegram credentials are configured without exposing values, and displays retention settings. It does not send a paid AI test prompt or a Telegram test message and must not be treated as external provider uptime monitoring.
 - The central audit table has a configurable technical retention default of 180 days (`ADMIN_AUDIT_RETENTION_DAYS`, 30–730); the responsible operator must confirm the final period against applicable law and customer agreements. Server and AI-provider logs have separate retention controls that still need review.
 
 ### 6. Customer workflow and integrations
