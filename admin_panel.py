@@ -9,6 +9,8 @@ import json
 import os
 import re
 import secrets
+import threading
+import time
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from http.cookies import SimpleCookie
@@ -31,6 +33,10 @@ ONBOARDING_CHECKLIST_KEYS = (
     "chat_tested",
     "lead_tested",
 )
+LOGIN_FAILED_ATTEMPTS: dict[str, list[float]] = {}
+LOGIN_ATTEMPTS_LOCK = threading.Lock()
+LOGIN_ATTEMPT_WINDOW_SECONDS = 15 * 60
+LOGIN_ATTEMPT_MAX_FAILURES = 8
 
 
 class AdminPanel:
@@ -236,6 +242,9 @@ class AdminPanel:
         handler.send_header("Cache-Control", "no-store")
         handler.send_header("X-Content-Type-Options", "nosniff")
         handler.send_header("X-Frame-Options", "DENY")
+        handler.send_header("X-Robots-Tag", "noindex, nofollow")
+        handler.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        handler.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         handler.end_headers()
         handler.wfile.write(body)
 
@@ -283,6 +292,35 @@ class AdminPanel:
             return True
         handler.send_json(401, {"error": "Требуется вход администратора"})
         return False
+
+    def _login_fingerprint(self, handler) -> str:
+        # Hash the network address before using it as a rate-limit key.
+        address = str(getattr(handler, "client_address", ("unknown",))[0])
+        return hashlib.sha256(address.encode("utf-8")).hexdigest()
+
+    def _login_attempt_allowed(self, handler) -> bool:
+        key = self._login_fingerprint(handler)
+        cutoff = time.monotonic() - LOGIN_ATTEMPT_WINDOW_SECONDS
+        with LOGIN_ATTEMPTS_LOCK:
+            recent = [stamp for stamp in LOGIN_FAILED_ATTEMPTS.get(key, []) if stamp > cutoff]
+            LOGIN_FAILED_ATTEMPTS[key] = recent
+            return len(recent) < LOGIN_ATTEMPT_MAX_FAILURES
+
+    def _record_login_failure(self, handler) -> None:
+        key = self._login_fingerprint(handler)
+        now = time.monotonic()
+        cutoff = now - LOGIN_ATTEMPT_WINDOW_SECONDS
+        with LOGIN_ATTEMPTS_LOCK:
+            recent = [stamp for stamp in LOGIN_FAILED_ATTEMPTS.get(key, []) if stamp > cutoff]
+            recent.append(now)
+            LOGIN_FAILED_ATTEMPTS[key] = recent
+            if len(LOGIN_FAILED_ATTEMPTS) > 8000:
+                for old_key in list(LOGIN_FAILED_ATTEMPTS):
+                    kept = [stamp for stamp in LOGIN_FAILED_ATTEMPTS[old_key] if stamp > cutoff]
+                    if kept:
+                        LOGIN_FAILED_ATTEMPTS[old_key] = kept
+                    else:
+                        LOGIN_FAILED_ATTEMPTS.pop(old_key, None)
 
     def handle_get(self, handler, parsed) -> None:
         path = parsed.path
@@ -565,8 +603,12 @@ class AdminPanel:
             if not ADMIN_PASSWORD:
                 handler.send_json(503, {"error": "Сначала настройте ADMIN_PASSWORD в Render"})
                 return
+            if not self._login_attempt_allowed(handler):
+                handler.send_json(429, {"error": "Слишком много неудачных попыток входа. Повторите через 15 минут."})
+                return
             password = data.get("password")
             if not isinstance(password, str) or not hmac.compare_digest(password, ADMIN_PASSWORD):
+                self._record_login_failure(handler)
                 handler.send_json(401, {"error": "Неверный пароль"})
                 return
 
