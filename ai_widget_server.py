@@ -528,7 +528,7 @@ HTML_PAGE = """<!DOCTYPE html>
     <section class="block" id="pricing">
       <div class="sec-head">
         <h2>Прозрачные тарифы</h2>
-        <p>Стоимость внедрения указана отдельно. Сроки, тестовый период, расходы на AI-провайдера и сопровождение согласуются до начала работ.</p>
+        <p>Текущие цены — на разовое внедрение и сопровождение. Доступ к платформе по подписке, лимиты AI и расходы на AI-провайдера согласуются отдельно. Автоматическая оплата и самостоятельное подключение через кабинет пока не реализованы.</p>
       </div>
       <div class="pricing-3">
         <div class="card">
@@ -884,7 +884,7 @@ HTML_PAGE = """<!DOCTYPE html>
       document.getElementById('v-visitors').textContent = vis.toLocaleString('ru-RU');
       document.getElementById('v-check').textContent = chk + ' BYN';
       document.getElementById('v-conv').textContent = conv.toFixed(1) + '%';
-      const leads = Math.max(1, Math.round(vis * (conv / 100)));
+      const leads = Math.round(vis * (conv / 100));
       const money = leads * chk;
       document.getElementById('calc-money').textContent = '+' + money.toLocaleString('ru-RU') + ' BYN / мес';
       document.getElementById('calc-leads').textContent = `Условный сценарий: ${leads} потенциально возвращённых посетителей. Расчёт предполагает, что каждый из них оформит заказ; это не прогноз продаж и не гарантия окупаемости.`;
