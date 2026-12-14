@@ -62,7 +62,7 @@ The current strongest use case is a managed pilot: configure a company, attach a
 - Admin login currently fingerprints the socket peer address. Verify how Render presents client addresses in production before relying on per-IP throttling; do not blindly trust an unverified forwarded-IP header.
 - Add automated deployment rollback and database migration verification.
 - The central admin now has a PostgreSQL audit log for company create/update, lead status update/deletion, CSV export, login and logout. The UI displays the latest 100 events. Metadata is allow-listed and excludes contacts, manager notes, prompts and passwords. This is operational traceability, not a tamper-evident audit service; define log retention and protect database access.
-- Define and verify an explicit retention policy for server and AI-provider logs.
+- The central audit table has a configurable technical retention default of 180 days (`ADMIN_AUDIT_RETENTION_DAYS`, 30–730); the responsible operator must confirm the final period against applicable law and customer agreements. Server and AI-provider logs have separate retention controls that still need review.
 
 ### 6. Customer workflow and integrations
 - Customer onboarding is currently performed manually in the operator admin panel.
