@@ -184,10 +184,12 @@ class AdminSystemStatusTests(unittest.TestCase):
         tables = {name: True for name in SYSTEM_REQUIRED_TABLES}
         api_secret = "sk-test-secret-must-not-appear"
         telegram_secret = "telegram-token-must-not-appear"
-        with mock.patch.object(ai_widget_server_v2, "OPENROUTER_API_KEY", api_secret), \\
-             mock.patch.object(ai_widget_server_v2, "TELEGRAM_BOT_TOKEN", telegram_secret), \\
-             mock.patch.object(ai_widget_server_v2, "ADMIN_TELEGRAM_CHAT_ID", "123456789"), \\
-             mock.patch.object(ai_widget_server_v2, "LLM_MODEL", "openrouter/free"):
+        with (
+            mock.patch.object(ai_widget_server_v2, "OPENROUTER_API_KEY", api_secret),
+            mock.patch.object(ai_widget_server_v2, "TELEGRAM_BOT_TOKEN", telegram_secret),
+            mock.patch.object(ai_widget_server_v2, "ADMIN_TELEGRAM_CHAT_ID", "123456789"),
+            mock.patch.object(ai_widget_server_v2, "LLM_MODEL", "openrouter/free"),
+        ):
             payload = build_admin_system_status(True, 12.345, tables)
 
         serialized = json.dumps(payload, ensure_ascii=False)
