@@ -287,7 +287,7 @@ def ensure_database_schema(conn) -> None:
             )
 
 
-def maybe_cleanup_expired_data() -> None
+def maybe_cleanup_expired_data() -> None:
     """Delete old leads and usage counters according to the configured retention period."""
     global LAST_RETENTION_CLEANUP
     now = time.monotonic()
