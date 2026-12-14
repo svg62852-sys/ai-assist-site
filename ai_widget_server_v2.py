@@ -50,6 +50,11 @@ PORT = int(os.getenv("PORT", "8000"))
 CLIENT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 TRACKING_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{12,64}$")
 MAX_BODY_BYTES = 20_000
+HTTP_READ_TIMEOUT_SECONDS = 15
+try:
+    MAX_CONCURRENT_REQUESTS = max(4, min(128, int(os.getenv("MAX_CONCURRENT_REQUESTS", "32"))))
+except ValueError:
+    MAX_CONCURRENT_REQUESTS = 32
 RATE_LIMIT_BUCKETS: dict[str, list[float]] = {}
 RATE_LIMIT_LOCK = threading.Lock()
 NOTIFICATION_POLL_SECONDS = 5
@@ -402,6 +407,10 @@ def build_admin_system_status(
             "admin_audit_days": ADMIN_AUDIT_RETENTION_DAYS,
         },
         "ai_timeout_seconds": AI_TIMEOUT_SECONDS,
+        "capacity": {
+            "max_concurrent_http_requests": MAX_CONCURRENT_REQUESTS,
+            "http_request_read_timeout_seconds": HTTP_READ_TIMEOUT_SECONDS,
+        },
     }
 
 
@@ -913,6 +922,15 @@ def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
 class Handler(BaseHTTPRequestHandler):
     server_version = "AI-Assist"
     sys_version = ""
+    timeout = HTTP_READ_TIMEOUT_SECONDS
+
+    def parse_request(self):
+        # Protect request-line and header parsing from clients that trickle bytes.
+        try:
+            return super().parse_request()
+        finally:
+            # Long AI-provider calls must not inherit the short request-read timeout.
+            self.connection.settimeout(None)
 
     def log_message(self, fmt, *args):
         print("[%s] %s" % (self.log_date_time_string(), fmt % args))
@@ -940,7 +958,15 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if length < 1 or length > MAX_BODY_BYTES:
                 return {}
-            parsed = json.loads(self.rfile.read(length).decode("utf-8"))
+            # Apply a finite timeout only while reading the bounded request body.
+            self.connection.settimeout(HTTP_READ_TIMEOUT_SECONDS)
+            try:
+                raw_body = self.rfile.read(length)
+            finally:
+                self.connection.settimeout(None)
+            if len(raw_body) != length:
+                return {}
+            parsed = json.loads(raw_body.decode("utf-8"))
             return parsed if isinstance(parsed, dict) else {}
         except Exception:
             return {}
@@ -1372,6 +1398,58 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
 
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """Threaded HTTP server with bounded concurrency and an explicit overload response."""
+
+    daemon_threads = True
+    request_queue_size = 64
+
+    def __init__(self, server_address, request_handler_class, max_workers: int = MAX_CONCURRENT_REQUESTS):
+        if not isinstance(max_workers, int) or not 1 <= max_workers <= 128:
+            raise ValueError("max_workers must be an integer between 1 and 128")
+        self.max_workers = max_workers
+        self._request_slots = threading.BoundedSemaphore(max_workers)
+        super().__init__(server_address, request_handler_class)
+
+    @staticmethod
+    def _reject_overloaded_request(request) -> None:
+        body = json.dumps(
+            {"error": "Сервис временно перегружен. Попробуйте через несколько секунд."},
+            ensure_ascii=False,
+        ).encode("utf-8")
+        headers = (
+            b"HTTP/1.1 503 Service Unavailable\r\n"
+            b"Content-Type: application/json; charset=utf-8\r\n"
+            b"Cache-Control: no-store\r\n"
+            b"X-Content-Type-Options: nosniff\r\n"
+            b"Strict-Transport-Security: max-age=31536000\r\n"
+            b"Retry-After: 5\r\n"
+            b"Connection: close\r\n"
+            + f"Content-Length: {len(body)}\r\n\r\n".encode("ascii")
+        )
+        try:
+            request.sendall(headers + body)
+        except OSError:
+            pass
+
+    def process_request(self, request, client_address):
+        if not self._request_slots.acquire(blocking=False):
+            self._reject_overloaded_request(request)
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._request_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._request_slots.release()
+
+
 if __name__ == "__main__":
     init_database()
     threading.Thread(
@@ -1379,6 +1457,7 @@ if __name__ == "__main__":
         name="telegram-notification-worker",
         daemon=True,
     ).start()
+    print(f"HTTP concurrency limit: {MAX_CONCURRENT_REQUESTS} workers; request read timeout: {HTTP_READ_TIMEOUT_SECONDS}s")
     print(f"AI-Assist server listening on 0.0.0.0:{PORT}")
     print(f"Loaded client IDs: {', '.join(CLIENTS.keys()) or '(none)'}")
     print(f"LLM model: {LLM_MODEL}; API key configured: {bool(OPENROUTER_API_KEY)}")
@@ -1386,4 +1465,4 @@ if __name__ == "__main__":
         print("WARNING: openrouter/free is for development; set a paid production model in Render as LLM_MODEL.")
     if not TELEGRAM_BOT_TOKEN:
         print("INFO: Telegram notifications are disabled until TELEGRAM_BOT_TOKEN is configured.")
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    BoundedThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
