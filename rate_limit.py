@@ -14,7 +14,6 @@ from typing import Callable
 
 BUCKET_RE = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
 CLEANUP_INTERVAL_SECONDS = 10 * 60
-STALE_ROW_AGE = "1 hour"
 
 _LAST_CLEANUP = 0.0
 _CLEANUP_LOCK = threading.Lock()
