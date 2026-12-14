@@ -926,6 +926,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        self.send_header("Strict-Transport-Security", "max-age=31536000")
         if allowed_origin:
             self.send_header("Access-Control-Allow-Origin", allowed_origin)
             self.send_header("Vary", "Origin")
@@ -955,6 +956,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Max-Age", "600")
+        self.send_header("Strict-Transport-Security", "max-age=31536000")
         self.end_headers()
 
     def do_GET(self):
@@ -1050,7 +1052,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"chats": get_telegram_chats()})
             except Exception as exc:
                 print("Telegram chat lookup failed:", type(exc).__name__)
-                self.send_json(503, {"error": str(exc)[:250] or "Не удалось получить список Telegram-чатов"})
+                self.send_json(503, {"error": "Не удалось получить список Telegram-чатов"})
             return
 
         if parsed.path.startswith("/api/admin/"):
@@ -1072,6 +1074,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
             self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
             self.end_headers()
             self.wfile.write(body)
             return
@@ -1086,6 +1089,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
             self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
             self.end_headers()
             self.wfile.write(body)
             return
@@ -1116,6 +1120,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "public, max-age=300")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
             self.end_headers()
             self.wfile.write(body)
             return
@@ -1154,6 +1159,9 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
 
         if self.path == "/api/admin/notifications/retry":
+            if not ADMIN._same_origin(self):
+                self.send_json(403, {"error": "Недопустимый источник запроса"})
+                return
             if not ADMIN._require_admin(self):
                 return
             try:

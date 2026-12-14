@@ -396,14 +396,28 @@ class AdminPanel:
         handler.send_header("X-Robots-Tag", "noindex, nofollow")
         handler.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         handler.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        handler.send_header("Strict-Transport-Security", "max-age=31536000")
         handler.end_headers()
         handler.wfile.write(body)
 
     def _same_origin(self, handler) -> bool:
+        """Accept only requests initiated from this HTTPS origin."""
         origin = handler.headers.get("Origin", "")
         host = handler.headers.get("Host", "")
         try:
-            return bool(origin and host and urlparse(origin).netloc.lower() == host.lower())
+            parsed = urlparse(origin)
+            return bool(
+                origin
+                and host
+                and parsed.scheme.lower() == "https"
+                and parsed.netloc.lower() == host.lower()
+                and not parsed.path
+                and not parsed.params
+                and not parsed.query
+                and not parsed.fragment
+                and not parsed.username
+                and not parsed.password
+            )
         except Exception:
             return False
 
