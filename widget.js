@@ -74,14 +74,55 @@
 #ai-assist-widget-root button:focus-visible,#ai-assist-widget-root input:focus-visible{outline:3px solid #315b43;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){#aaw-launcher,#aaw-panel{transition:none!important}#aaw-launcher:hover{transform:none}}
 
+
+/* Client-facing widget: warm paper, deep green, a small terracotta signal. */
+#ai-assist-widget-root{--aaw-paper:#fffdf8;--aaw-ink:#20251f;--aaw-muted:#626a60;--aaw-green:#315b43;--aaw-rust:#a8442e;color-scheme:light}
+#aaw-launcher{min-height:50px;right:clamp(12px,2vw,22px);bottom:calc(14px + env(safe-area-inset-bottom,0px));padding:13px 18px;border-radius:10px;color:#fffdf8;background:var(--aaw-color,var(--aaw-green));border:1px solid rgba(32,37,31,.14);box-shadow:0 7px 20px rgba(32,37,31,.2);font-size:13px;letter-spacing:-.01em}
+#aaw-launcher:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(32,37,31,.22)}
+#aaw-panel{right:clamp(12px,2vw,22px);bottom:calc(78px + env(safe-area-inset-bottom,0px));width:min(390px,calc(100vw - 24px));height:min(620px,calc(100dvh - 112px - env(safe-area-inset-bottom,0px)));max-height:calc(100dvh - 112px - env(safe-area-inset-bottom,0px));border:1px solid #cfd5ca;border-radius:15px;background:var(--aaw-paper);box-shadow:0 22px 64px rgba(32,37,31,.22),8px 8px 0 rgba(216,217,207,.8);transform:translateY(10px);transition:opacity .2s ease,transform .22s ease}
+#aaw-panel.aaw-visible{opacity:1;transform:translateY(0)}
+#aaw-header{min-height:72px;padding:14px 16px;color:#fffdf8;background:var(--aaw-color,var(--aaw-green));border-bottom:3px solid var(--aaw-rust)}
+#aaw-title{color:#fffdf8;font-family:Georgia,"Times New Roman",serif;font-size:17px;font-weight:500;letter-spacing:-.025em}
+#aaw-subtitle{color:#e4ebe2;font-size:11px}
+#aaw-close{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border:1px solid rgba(255,255,255,.3);border-radius:8px;color:#fffdf8;background:rgba(255,255,255,.1);font-size:22px}
+#aaw-messages{gap:11px;padding:17px 15px;background:#f4f1e8;scrollbar-width:thin;scrollbar-color:#c8cec2 transparent}
+.aaw-msg{max-width:88%;padding:11px 13px;border-radius:11px;font-size:13px;line-height:1.62;overflow-wrap:anywhere;animation:aaw-message-in .22s ease both}
+.aaw-bot{color:#20251f;background:#fffdf8;border:1px solid #e0e1d9;border-top-left-radius:4px}
+.aaw-user{color:#fffdf8;background:var(--aaw-color,var(--aaw-green));border:1px solid var(--aaw-color,var(--aaw-green));border-top-right-radius:4px}
+#aaw-tools{gap:8px;padding:10px 12px;background:#fffdf8;border-top:1px solid #e3e4dc}
+#aaw-tools button{min-height:44px;color:#315b43;background:#f0f1e9;border:1px solid #d8ddd3;border-radius:8px;font-size:12px}
+#aaw-input-row{padding:10px 12px;background:#fffdf8;border-top:1px solid #e3e4dc}
+#aaw-input{min-height:46px;color:#20251f;background:#fff;border:1px solid #cfd5ca;border-radius:8px;font-size:13px}
+#aaw-input::placeholder{color:#687368}
+#aaw-send{min-width:46px;min-height:46px;color:#fffdf8;background:var(--aaw-color,var(--aaw-green));border-radius:8px}
+#aaw-lead{gap:9px;padding:12px;background:#f0eee7;border-top:1px solid #e0e1d9;animation:aaw-form-in .18s ease both}
+#aaw-lead input{min-height:46px;color:#20251f;background:#fffdf8;border:1px solid #cfd5ca;border-radius:8px;font-size:13px}
+#aaw-lead button{min-height:46px;color:#fffdf8;background:var(--aaw-rust);border-radius:8px}
+#aaw-status{color:#315b43;line-height:1.45}
+#aaw-privacy-note{padding:9px 12px calc(10px + env(safe-area-inset-bottom,0px));color:#626a60;background:#fffdf8;font-size:10px;line-height:1.55}
+#aaw-privacy-note a{color:#315b43;text-underline-offset:2px}
+.aaw-sr{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.aaw-typing::after{content:"";display:inline-block;width:18px;height:4px;margin-left:6px;vertical-align:middle;border-radius:5px;background:radial-gradient(circle,#8b9689 1.5px,transparent 2px) 0 0/6px 4px repeat-x;animation:aaw-typing-pulse .8s ease-in-out infinite}
+#aaw-panel button:focus-visible,#aaw-panel input:focus-visible{outline:3px solid #a8442e;outline-offset:3px}
+@keyframes aaw-message-in{from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}
+@keyframes aaw-form-in{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+@keyframes aaw-typing-pulse{0%,100%{opacity:.35}50%{opacity:1}}
+@media(max-width:480px){
+  #aaw-launcher{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  #aaw-panel{right:10px;bottom:calc(72px + env(safe-area-inset-bottom,0px));width:calc(100vw - 20px);height:calc(100dvh - 88px - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 88px - env(safe-area-inset-bottom,0px));border-radius:13px}
+}
+@media(prefers-reduced-motion:reduce){
+  #aaw-panel,.aaw-msg,#aaw-lead{animation:none!important;transition:none!important}
+  .aaw-typing::after{animation:none!important}
+}
 </style>
     <button id="aaw-launcher" type="button" aria-expanded="false" aria-controls="aaw-panel">✦ Задать вопрос</button>
-    <section id="aaw-panel" role="dialog" aria-labelledby="aaw-title" aria-modal="false">
+    <section id="aaw-panel" role="dialog" aria-labelledby="aaw-title" aria-modal="false" aria-hidden="true">
       <header id="aaw-header"><div><div id="aaw-title">AI-консультант</div><div id="aaw-subtitle">Ответим на ваши вопросы</div></div><button id="aaw-close" type="button" aria-label="Закрыть чат">×</button></header>
       <div id="aaw-messages" role="log" aria-live="polite" aria-relevant="additions"><div class="aaw-msg aaw-bot">Здравствуйте! Чем могу помочь?</div></div>
-      <div id="aaw-tools"><button id="aaw-lead-toggle" type="button">Оставить заявку</button></div>
-      <form id="aaw-lead"><input id="aaw-website" class="aaw-hp" tabindex="-1" autocomplete="off" aria-hidden="true" placeholder="Оставьте это поле пустым"><label id="aaw-sr" for="aaw-name">Ваше имя</label><input id="aaw-name" autocomplete="name" maxlength="100" placeholder="Ваше имя" required><label id="aaw-sr" for="aaw-phone">Телефон или Telegram</label><input id="aaw-phone" autocomplete="tel" maxlength="80" placeholder="Телефон или Telegram" required><button id="aaw-lead-submit" type="submit">Отправить заявку</button><div id="aaw-status" role="status" aria-live="polite"></div></form>
-      <div id="aaw-input-row"><input id="aaw-input" maxlength="1000" placeholder="Напишите вопрос..." aria-label="Ваш вопрос"><button id="aaw-send" type="button">➤</button></div>
+      <div id="aaw-tools"><button id="aaw-lead-toggle" type="button" aria-controls="aaw-lead" aria-expanded="false">Оставить заявку</button></div>
+      <form id="aaw-lead"><input id="aaw-website" class="aaw-hp" tabindex="-1" autocomplete="off" aria-hidden="true" placeholder="Оставьте это поле пустым"><label class="aaw-sr" for="aaw-name">Ваше имя</label><input id="aaw-name" autocomplete="name" maxlength="100" placeholder="Ваше имя" required><label class="aaw-sr" for="aaw-phone">Телефон или Telegram</label><input id="aaw-phone" autocomplete="tel" maxlength="80" placeholder="Телефон или Telegram" required><button id="aaw-lead-submit" type="submit">Отправить заявку</button><div id="aaw-status" role="status" aria-live="polite"></div></form>
+      <div id="aaw-input-row"><input id="aaw-input" maxlength="1000" placeholder="Напишите вопрос..." aria-label="Ваш вопрос"><button id="aaw-send" type="button" aria-label="Отправить сообщение">➤</button></div>
       <div id="aaw-privacy-note">Не отправляйте платёжные или другие чувствительные данные.<br><a id="aaw-privacy-link" href="${apiBase}/privacy" target="_blank" rel="noopener noreferrer">Политика конфиденциальности AI-Assist</a><span id="aaw-company-privacy" hidden> · <a id="aaw-company-privacy-link" href="#" target="_blank" rel="noopener noreferrer">Политика компании</a></span></div>
     </section>`;
   document.body.appendChild(root);
@@ -100,20 +141,42 @@
   function addMessage(text, who) {
     const node = document.createElement('div');
     node.className = 'aaw-msg ' + (who === 'user' ? 'aaw-user' : 'aaw-bot');
+    if (who !== 'user' && text === 'Печатает…') {
+      node.classList.add('aaw-typing');
+      node.setAttribute('aria-label', 'Консультант формирует ответ');
+    }
     node.textContent = String(text);
     $('aaw-messages').appendChild(node);
     $('aaw-messages').scrollTop = $('aaw-messages').scrollHeight;
     return node;
   }
   async function postJson(path, body) {
-    const response = await fetch(apiBase + path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-    let data = {}; try { data = await response.json(); } catch (_) {}
-    if (!response.ok) {
-      const error = new Error(data.error || ('HTTP ' + response.status));
-      error.status = response.status;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 30000);
+    try {
+      const response = await fetch(apiBase + path, {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(body),
+        signal:controller.signal
+      });
+      let data = {}; try { data = await response.json(); } catch (_) {}
+      if (!response.ok) {
+        const error = new Error(data.error || ('HTTP ' + response.status));
+        error.status = response.status;
+        throw error;
+      }
+      return data;
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        const timeoutError = new Error('Превышено время ожидания ответа. Попробуйте ещё раз.');
+        timeoutError.code = 'REQUEST_TIMEOUT';
+        throw timeoutError;
+      }
       throw error;
+    } finally {
+      window.clearTimeout(timeoutId);
     }
-    return data;
   }
   async function sendMessage() {
     const input = $('aaw-input');
@@ -123,7 +186,7 @@
     addMessage(question, 'user');
     history.push({role:'user', content:question});
     const pending = addMessage('Печатает…', 'bot');
-    busy = true; $('aaw-send').disabled = true;
+    busy = true; $('aaw-send').disabled = true; $('aaw-input').disabled = true;
     try {
       const result = await postJson('/api/chat', {
         client_id:clientId,
@@ -138,12 +201,27 @@
         ? error.message
         : 'Не удалось связаться с консультантом. Попробуйте позже или оставьте заявку.';
       console.error('AI-Assist chat error:', error);
-    } finally { busy = false; $('aaw-send').disabled = false; }
+    } finally {
+      busy = false;
+      $('aaw-send').disabled = false;
+      $('aaw-input').disabled = false;
+    }
   }
+  let panelCloseTimer = 0;
   function setPanelOpen(open) {
     const panel = $('aaw-panel');
-    panel.style.display = open ? 'flex' : 'none';
-    panel.classList.toggle('aaw-visible', open);
+    if (panelCloseTimer) window.clearTimeout(panelCloseTimer);
+    if (open) {
+      panel.style.display = 'flex';
+      panel.setAttribute('aria-hidden', 'false');
+      window.requestAnimationFrame(() => panel.classList.add('aaw-visible'));
+    } else {
+      panel.classList.remove('aaw-visible');
+      panel.setAttribute('aria-hidden', 'true');
+      panelCloseTimer = window.setTimeout(() => {
+        if (!panel.classList.contains('aaw-visible')) panel.style.display = 'none';
+      }, 230);
+    }
     $('aaw-launcher').setAttribute('aria-expanded', String(open));
     $('aaw-launcher').textContent = open ? '✕ Закрыть' : '✦ Задать вопрос';
     if (open) $('aaw-input').focus();
@@ -157,7 +235,12 @@
   $('aaw-send').addEventListener('click', sendMessage);
   $('aaw-input').addEventListener('keydown', event => { if (event.key === 'Enter') sendMessage(); });
   $('aaw-lead-toggle').addEventListener('click', () => {
-    const form = $('aaw-lead'); form.style.display = form.style.display === 'flex' ? 'none' : 'flex';
+    const form = $('aaw-lead');
+    const open = form.style.display !== 'flex';
+    form.style.display = open ? 'flex' : 'none';
+    $('aaw-lead-toggle').setAttribute('aria-expanded', String(open));
+    $('aaw-lead-toggle').textContent = open ? 'Скрыть форму' : 'Оставить заявку';
+    if (open) $('aaw-name').focus();
   });
   $('aaw-lead').addEventListener('submit', async event => {
     event.preventDefault();
