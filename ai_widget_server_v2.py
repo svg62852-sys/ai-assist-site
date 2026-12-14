@@ -72,7 +72,13 @@ def get_client(client_id: str | None) -> dict | None:
     if not isinstance(client_id, str) or not CLIENT_ID_RE.fullmatch(client_id):
         return None
     config = CLIENTS.get(client_id)
-    return config if isinstance(config, dict) else None
+    if not isinstance(config, dict):
+        return None
+    # Paused and closed accounts must not serve chat, config or lead endpoints.
+    # Missing status is treated as trial for backwards compatibility with the JSON seed.
+    if str(config.get("account_status", "trial")).strip().lower() not in ("trial", "active"):
+        return None
+    return config
 
 
 def origin_allowed(origin: str | None, config: dict | None) -> bool:
@@ -88,8 +94,9 @@ def origin_allowed(origin: str | None, config: dict | None) -> bool:
 def origin_allowed_for_any_client(origin: str | None) -> bool:
     return bool(origin) and any(
         origin_allowed(origin, config)
-        for config in CLIENTS.values()
-        if isinstance(config, dict)
+        for client_id in CLIENTS
+        for config in [get_client(client_id)]
+        if config is not None
     )
 
 
