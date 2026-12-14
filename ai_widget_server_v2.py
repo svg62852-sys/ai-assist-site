@@ -275,7 +275,7 @@ def build_admin_system_status(
             "api_key_configured": ai_key_configured,
             "model": LLM_MODEL[:120],
             "development_model": using_development_model,
-            "ready_for_paid_pilot": ai_key_configured and not using_development_model,
+            "paid_model_configured": ai_key_configured and not using_development_model,
         },
         "notifications": {
             "telegram_bot_configured": telegram_configured,
