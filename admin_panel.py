@@ -589,38 +589,88 @@ class AdminPanel:
                 with self.db_connect() as conn:
                     totals = conn.execute(
                         """
-                        SELECT COUNT(*), COUNT(DISTINCT session_id)
+                        SELECT
+                            COUNT(*) FILTER (WHERE status = 'completed'),
+                            COUNT(DISTINCT session_id) FILTER (WHERE status = 'completed'),
+                            COALESCE(SUM(provider_cost_credits), 0),
+                            COUNT(provider_cost_credits),
+                            COALESCE(SUM(prompt_tokens), 0),
+                            COALESCE(SUM(completion_tokens), 0),
+                            COALESCE(SUM(total_tokens), 0),
+                            COUNT(*)
                         FROM ai_assist_usage_events
-                        WHERE status = 'completed'
-                          AND created_at >= date_trunc('month', NOW())
+                        WHERE created_at >= date_trunc('month', NOW())
                         """
                     ).fetchone()
                     rows = conn.execute(
                         """
                         SELECT c.client_id, c.name,
-                               COUNT(u.id) AS message_count,
-                               COUNT(DISTINCT u.session_id) AS conversation_count,
-                               c.monthly_message_limit
+                               COUNT(u.id) FILTER (WHERE u.status = 'completed') AS message_count,
+                               COUNT(DISTINCT u.session_id) FILTER (WHERE u.status = 'completed') AS conversation_count,
+                               c.monthly_message_limit,
+                               COALESCE(SUM(u.provider_cost_credits), 0) AS provider_cost_credits,
+                               COUNT(u.provider_cost_credits) AS cost_events,
+                               COALESCE(SUM(u.prompt_tokens), 0) AS prompt_tokens,
+                               COALESCE(SUM(u.completion_tokens), 0) AS completion_tokens,
+                               COALESCE(SUM(u.total_tokens), 0) AS total_tokens
                         FROM ai_assist_clients c
                         LEFT JOIN ai_assist_usage_events u
                           ON u.client_id = c.client_id
-                         AND u.status = 'completed'
                          AND u.created_at >= date_trunc('month', NOW())
                         WHERE c.active = TRUE
                         GROUP BY c.client_id, c.name, c.monthly_message_limit
                         ORDER BY COUNT(u.id) DESC, c.name ASC
                         """
                     ).fetchall()
+                    demo = conn.execute(
+                        """
+                        SELECT COUNT(*) FILTER (WHERE status = 'completed'),
+                               COUNT(DISTINCT session_id) FILTER (WHERE status = 'completed'),
+                               COALESCE(SUM(provider_cost_credits), 0),
+                               COUNT(provider_cost_credits),
+                               COALESCE(SUM(prompt_tokens), 0),
+                               COALESCE(SUM(completion_tokens), 0),
+                               COALESCE(SUM(total_tokens), 0)
+                        FROM ai_assist_usage_events
+                        WHERE client_id = 'ai_assist_public_demo'
+                          AND created_at >= date_trunc('month', NOW())
+                        """
+                    ).fetchone()
+                client_rows = [{
+                    "client_id": row[0],
+                    "name": row[1],
+                    "messages": int(row[2] or 0),
+                    "conversations": int(row[3] or 0),
+                    "monthly_message_limit": int(row[4] or 0),
+                    "provider_cost_credits": str(row[5] or 0),
+                    "cost_events": int(row[6] or 0),
+                    "prompt_tokens": int(row[7] or 0),
+                    "completion_tokens": int(row[8] or 0),
+                    "total_tokens": int(row[9] or 0),
+                } for row in rows]
+                if demo and any(int(value or 0) for value in (demo[0], demo[3], demo[4], demo[5], demo[6])):
+                    client_rows.append({
+                        "client_id": "ai_assist_public_demo",
+                        "name": "Публичное демо AI-Assist",
+                        "messages": int(demo[0] or 0),
+                        "conversations": int(demo[1] or 0),
+                        "monthly_message_limit": 0,
+                        "provider_cost_credits": str(demo[2] or 0),
+                        "cost_events": int(demo[3] or 0),
+                        "prompt_tokens": int(demo[4] or 0),
+                        "completion_tokens": int(demo[5] or 0),
+                        "total_tokens": int(demo[6] or 0),
+                    })
                 handler.send_json(200, {
                     "messages": int(totals[0] or 0),
                     "conversations": int(totals[1] or 0),
-                    "clients": [{
-                        "client_id": row[0],
-                        "name": row[1],
-                        "messages": int(row[2] or 0),
-                        "conversations": int(row[3] or 0),
-                        "monthly_message_limit": int(row[4] or 0),
-                    } for row in rows],
+                    "provider_cost_credits": str(totals[2] or 0),
+                    "cost_events": int(totals[3] or 0),
+                    "prompt_tokens": int(totals[4] or 0),
+                    "completion_tokens": int(totals[5] or 0),
+                    "total_tokens": int(totals[6] or 0),
+                    "total_events": int(totals[7] or 0),
+                    "clients": client_rows,
                 })
             except Exception as exc:
                 print("Admin usage failed:", type(exc).__name__)
