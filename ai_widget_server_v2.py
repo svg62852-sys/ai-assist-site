@@ -70,7 +70,7 @@ def load_clients() -> dict:
         print("WARNING: clients.json not found; client widgets will not work.")
         return {}
     except Exception as exc:
-        print("ERROR: cannot read clients.json:", repr(exc))
+        print("ERROR: cannot read clients.json:", type(exc).__name__)
         return {}
 
 
@@ -87,11 +87,13 @@ def get_client(client_id: str | None) -> dict | None:
 
 
 def client_is_available(config: dict | None) -> bool:
-    """Only trial and active clients may serve public widget requests."""
+    """Trial clients serve demos; active clients must pass the full pilot readiness gate."""
     if not isinstance(config, dict):
         return False
     status = str(config.get("account_status", "trial")).strip().lower()
-    return status in ("trial", "active")
+    if status == "trial":
+        return True
+    return status == "active" and config.get("activation_ready") is True
 
 
 def origin_allowed(origin: str | None, config: dict | None) -> bool:
@@ -227,6 +229,63 @@ def ensure_database_schema(conn) -> None:
     )
     ADMIN.ensure_schema(conn)
 
+    # Migrate the original seeded demo tenant in existing databases. Updating
+    # clients.json alone is insufficient because tenant settings are persisted
+    # in PostgreSQL after the first initialization.
+    legacy_demo = conn.execute(
+        """
+        SELECT name, subtitle, greeting, allowed_origins, system_prompt
+        FROM ai_assist_clients
+        WHERE client_id = 'company_001'
+        """
+    ).fetchone()
+    if legacy_demo:
+        try:
+            legacy_origins = json.loads(legacy_demo[3] or "[]")
+        except (TypeError, ValueError):
+            legacy_origins = []
+        if not isinstance(legacy_origins, list):
+            legacy_origins = []
+        safe_origins = [
+            str(origin).rstrip("/")
+            for origin in legacy_origins
+            if str(origin).rstrip("/") != "https://www.your-company-site.by"
+        ]
+        legacy_prompt = str(legacy_demo[4] or "")
+        has_fake_seed_content = "Услуга 1 — 100 BYN" in legacy_prompt or "Услуга 2 — от 150 BYN" in legacy_prompt
+        origins_changed = safe_origins != [str(origin).rstrip("/") for origin in legacy_origins]
+        if has_fake_seed_content or origins_changed:
+            safe_subtitle = (
+                "Демонстрация AI-Assist на вымышленном примере"
+                if has_fake_seed_content else str(legacy_demo[1] or "")
+            )
+            safe_greeting = (
+                "Здравствуйте! Это демонстрационная версия AI-Assist. Какие услуги детейлинга вас интересуют?"
+                if has_fake_seed_content else str(legacy_demo[2] or "")
+            )
+            safe_prompt = (
+                "Ты — демонстрационный AI-консультант вымышленной детейлинг-студии. Не представляйся реальной компанией и напоминай, что это демонстрация AI-Assist. Объясняй в общих чертах различия между мойкой, химчисткой, полировкой, керамической защитой и защитной плёнкой. Не выдумывай цены, скидки, сроки, наличие, гарантии, адрес, расписание или реальные отзывы. Если спрашивают стоимость или запись, честно говори, что в демонстрации нет подтверждённого прайса и расписания, и предложи оставить тестовую заявку. Проси только имя и контакт. Не проси документы, платёжные данные или другие лишние персональные сведения."
+                if has_fake_seed_content else legacy_prompt
+            )
+            conn.execute(
+                """
+                UPDATE ai_assist_clients
+                SET name = CASE WHEN name = 'Демо-компания' THEN 'Демо-автодетейлинг' ELSE name END,
+                    subtitle = %s,
+                    greeting = %s,
+                    allowed_origins = %s,
+                    system_prompt = %s,
+                    updated_at = NOW()
+                WHERE client_id = 'company_001'
+                """,
+                (
+                    safe_subtitle,
+                    safe_greeting,
+                    json.dumps(safe_origins, ensure_ascii=False),
+                    safe_prompt,
+                ),
+            )
+
 
 def maybe_cleanup_expired_data() -> None:
     """Delete old leads and usage counters according to the configured retention period."""
@@ -260,7 +319,7 @@ def maybe_cleanup_expired_data() -> None:
             cleanup_succeeded = True
             print(f"Data retention cleanup completed: {DATA_RETENTION_MONTHS} months.")
         except Exception as exc:
-            print("Data retention cleanup failed:", repr(exc))
+            print("Data retention cleanup failed:", type(exc).__name__)
         finally:
             # Retry after one hour on DB failure; otherwise run once per day.
             LAST_RETENTION_CLEANUP = time.monotonic() if cleanup_succeeded else time.monotonic() - (23 * 60 * 60)
@@ -293,8 +352,29 @@ def build_admin_system_status(
     telegram_configured = bool(TELEGRAM_BOT_TOKEN)
     fallback_chat_configured = bool(ADMIN_TELEGRAM_CHAT_ID)
 
+    privacy_details_complete = False
+    try:
+        privacy_source = (BASE_DIR / "privacy.html").read_text(encoding="utf-8").lower()
+        privacy_details_complete = "[укажите" not in privacy_source
+    except OSError:
+        privacy_details_complete = False
+    company_chat_configured = any(
+        isinstance(config, dict) and bool(str(config.get("telegram_chat_id") or "").strip())
+        for config in CLIENTS.values()
+    )
+    admin_password = os.environ.get("ADMIN_PASSWORD", "")
+    notification_route_configured = telegram_configured and bool(
+        fallback_chat_configured or company_chat_configured
+    )
+
     return {
         "checked_at": datetime.now(timezone.utc).isoformat(),
+        "pilot_readiness": {
+            "privacy_operator_details_complete": privacy_details_complete,
+            "admin_password_minimum_length_met": len(admin_password) >= 20,
+            "automated_notification_route_configured": notification_route_configured,
+            "paid_ai_model_configured": ai_key_configured and not using_development_model,
+        },
         "database": {
             "connected": bool(database_connected),
             "latency_ms": round(max(0.0, float(database_latency_ms)), 1)
@@ -339,8 +419,20 @@ def init_database() -> bool:
         print("PostgreSQL ready: leads, clients and admin sessions are available.")
         return True
     except Exception as exc:
-        print("WARNING: PostgreSQL initialization failed:", repr(exc))
+        print("WARNING: PostgreSQL initialization failed:", type(exc).__name__)
         return False
+
+
+def notification_initial_state(
+    recipient: str, bot_token_configured: bool | None = None
+) -> tuple[str, str]:
+    """Describe notification readiness without pretending an unconfigured item is queued."""
+    token_ready = bool(TELEGRAM_BOT_TOKEN) if bot_token_configured is None else bool(bot_token_configured)
+    if not token_ready:
+        return "blocked", "telegram_bot_token_not_configured"
+    if not str(recipient or "").strip():
+        return "blocked", "telegram_recipient_not_configured"
+    return "pending", ""
 
 
 def save_lead(
@@ -351,8 +443,9 @@ def save_lead(
     origin: str | None,
     submission_id: str,
     notification_chat_id: str = "",
-) -> tuple[int, bool]:
-    """Persist a lead and its Telegram outbox row atomically."""
+) -> tuple[int, bool, str, str]:
+    """Persist a lead and its notification state atomically."""
+    notification_status, notification_error = notification_initial_state(notification_chat_id)
     with db_connect() as conn:
         # Also ensure schema here: Neon Free can wake from idle after app startup.
         ensure_database_schema(conn)
@@ -376,13 +469,16 @@ def save_lead(
             conn.execute(
                 """
                 INSERT INTO ai_assist_notification_outbox
-                    (lead_id, client_id, channel, recipient, status)
-                VALUES (%s, %s, 'telegram', %s, 'pending')
+                    (lead_id, client_id, channel, recipient, status, last_error)
+                VALUES (%s, %s, 'telegram', %s, %s, %s)
                 ON CONFLICT (lead_id, channel) DO NOTHING
                 """,
-                (lead_id, client_id, str(notification_chat_id or "").strip()[:30]),
+                (
+                    lead_id, client_id, str(notification_chat_id or "").strip()[:30],
+                    notification_status, notification_error,
+                ),
             )
-            return lead_id, True
+            return lead_id, True, notification_status, notification_error
 
         existing = conn.execute(
             "SELECT id FROM ai_assist_leads WHERE submission_id = %s",
@@ -390,7 +486,17 @@ def save_lead(
         ).fetchone()
         if not existing:
             raise RuntimeError("Database did not return a lead ID after idempotent insert")
-        return int(existing[0]), False
+        notification = conn.execute(
+            """
+            SELECT status, last_error
+            FROM ai_assist_notification_outbox
+            WHERE lead_id = %s AND channel = 'telegram'
+            """,
+            (int(existing[0]),),
+        ).fetchone()
+        if not notification:
+            return int(existing[0]), False, "blocked", "notification_record_missing"
+        return int(existing[0]), False, str(notification[0]), str(notification[1] or "")
 
 
 def reserve_usage_event(client_id: str, session_id: str, event_id: str) -> tuple[bool, int, int, str, str]:
@@ -559,8 +665,20 @@ def telegram_error_label(exc: Exception) -> str:
 
 
 def refresh_blocked_notification_targets() -> None:
-    """Resolve missing chat IDs later without counting configuration gaps as send attempts."""
+    """Resolve missing chat IDs and requeue blocked items after bot configuration is fixed."""
     with db_connect() as conn:
+        # A recipient may already be known while the bot token was missing.
+        # Requeue those rows automatically once the worker is running with a token.
+        conn.execute(
+            """
+            UPDATE ai_assist_notification_outbox
+            SET status = 'pending', last_error = '', next_attempt_at = NOW(),
+                updated_at = NOW()
+            WHERE status = 'blocked'
+              AND recipient <> ''
+              AND last_error = 'telegram_bot_token_not_configured'
+            """
+        )
         rows = conn.execute(
             """
             SELECT id, client_id
@@ -781,12 +899,11 @@ def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
                     return answer[:5000], True
             print("OpenRouter returned no usable choices")
         except urllib.error.HTTPError as exc:
-            detail = exc.read(500).decode("utf-8", "replace")
-            print(f"OpenRouter HTTP {exc.code}: {detail}")
+            print(f"OpenRouter HTTP error: status={exc.code}")
             if exc.code in (401, 403):
                 return "Не удалось авторизоваться в AI-сервисе. Сообщите администратору.", False
         except Exception as exc:
-            print("OpenRouter error:", repr(exc))
+            print("OpenRouter error:", type(exc).__name__)
         if attempt == 0:
             time.sleep(1)
 
@@ -872,7 +989,7 @@ class Handler(BaseHTTPRequestHandler):
                     build_admin_system_status(True, latency_ms, tables),
                 )
             except Exception as exc:
-                print("Admin system status check failed:", repr(exc))
+                print("Admin system status check failed:", type(exc).__name__)
                 self.send_json(
                     200,
                     build_admin_system_status(False, None, {}),
@@ -932,7 +1049,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 self.send_json(200, {"chats": get_telegram_chats()})
             except Exception as exc:
-                print("Telegram chat lookup failed:", repr(exc))
+                print("Telegram chat lookup failed:", type(exc).__name__)
                 self.send_json(503, {"error": str(exc)[:250] or "Не удалось получить список Telegram-чатов"})
             return
 
@@ -981,7 +1098,7 @@ class Handler(BaseHTTPRequestHandler):
                         conn.execute("SELECT 1")
                     database_ok = True
                 except Exception as exc:
-                    print("Health check database error:", repr(exc))
+                    print("Health check database error:", type(exc).__name__)
             self.send_json(
                 200 if database_ok else 503,
                 {"status": "ok" if database_ok else "degraded", "database": "connected" if database_ok else "unavailable"},
@@ -1086,7 +1203,7 @@ class Handler(BaseHTTPRequestHandler):
                         db_connect, "chat-client", client_id, 300, 60
                     )
                 except Exception as exc:
-                    print("Persistent chat rate limit unavailable:", repr(exc))
+                    print("Persistent chat rate limit unavailable:", type(exc).__name__)
                     self.send_json(
                         503,
                         {"error": "Сервис временно недоступен. Попробуйте позже."},
@@ -1104,7 +1221,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     allowed, used, limit, reserved_event_id, reason = reserve_usage_event(client_id, session_id, event_id)
                 except Exception as exc:
-                    print("Usage limit check failed:", repr(exc))
+                    print("Usage limit check failed:", type(exc).__name__)
                     self.send_json(
                         503,
                         {"error": "Не удалось проверить лимит использования. Попробуйте позже."},
@@ -1128,7 +1245,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     finish_usage_event(reserved_event_id, ai_success)
                 except Exception as exc:
-                    print("Could not finalize usage event:", repr(exc))
+                    print("Could not finalize usage event:", type(exc).__name__)
                 if not ai_success:
                     self.send_json(502, {"error": reply}, allowed_origin=origin)
                     return
@@ -1143,7 +1260,7 @@ class Handler(BaseHTTPRequestHandler):
                     db_connect, "public-demo", visitor_key, 20, 60
                 )
             except Exception as exc:
-                print("Persistent public-demo rate limit unavailable:", repr(exc))
+                print("Persistent public-demo rate limit unavailable:", type(exc).__name__)
                 self.send_json(503, {"error": "Демо временно недоступно. Попробуйте позже."})
                 return
             if not demo_allowed:
@@ -1190,7 +1307,7 @@ class Handler(BaseHTTPRequestHandler):
                     db_connect, "lead-company", saved_client_id, 60, 600
                 )
             except Exception as exc:
-                print("Persistent lead rate limit unavailable:", repr(exc))
+                print("Persistent lead rate limit unavailable:", type(exc).__name__)
                 self.send_json(
                     503,
                     {"error": "Форма временно недоступна. Попробуйте позже."},
@@ -1217,12 +1334,12 @@ class Handler(BaseHTTPRequestHandler):
                 (saved_client_id + ":" + request_id).encode("utf-8")
             ).hexdigest()
             try:
-                lead_id, created = save_lead(
+                lead_id, created, notification_status, notification_error = save_lead(
                     saved_client_id, company, name, contact, origin, submission_id,
                     notification_chat_id=notification_chat_id,
                 )
             except Exception as exc:
-                print("Could not save lead to PostgreSQL:", repr(exc))
+                print("Could not save lead to PostgreSQL:", type(exc).__name__)
                 self.send_json(503, {"error": "Не удалось сохранить заявку. Повторите попытку позже."}, allowed_origin=origin if client_id else None)
                 return
 
@@ -1236,8 +1353,9 @@ class Handler(BaseHTTPRequestHandler):
                     "status": "ok",
                     "lead_id": lead_id,
                     "duplicate": not created,
-                    "telegram_notified": False,
-                    "notification_queued": created,
+                    "telegram_notified": notification_status == "sent",
+                    "notification_queued": notification_status in ("pending", "processing"),
+                    "notification_status": notification_status,
                 },
                 allowed_origin=origin if client_id else None,
             )

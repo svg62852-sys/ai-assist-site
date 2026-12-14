@@ -17,11 +17,11 @@ The current strongest use case is a managed pilot: configure a company, attach a
 | Lead capture | Name/contact form, Postgres persistence, source origin | Implemented |
 | Lead CRM | Search, status, manager note, deletion, CSV export | Implemented |
 | Usage controls | Monthly successful AI-response count, quota reservation, duplicate AI request ID rejection, PostgreSQL-backed shared rate limits | Implemented; production load verification still required |
-| Setup workflow | Persistent 7-step per-company onboarding checklist | Implemented |
+| Setup workflow | Persistent 8-step per-company onboarding checklist; activation requires HTTPS policy, HTTPS origin, positive monthly limit and all checklist items | Implemented as an operational guard, not legal verification |
 | Client account status | Trial/active allowed; paused/closed blocked from public widget endpoints | Implemented in this change; production test still required |
 | Lead retry handling | Client-scoped idempotency key and unique database index | Implemented in this change; production retry test still required |
 | AI provider | OpenRouter adapter with timeout and retry; default model remains `openrouter/free` | Development configuration; not a commercial model selection |
-| Notifications | Telegram code and admin chat discovery; requires a bot token and an available BotFather bot | Not configured |
+| Notifications | Durable Telegram outbox; items start as blocked when the bot token or recipient is missing and can be requeued after configuration | Code implemented; delivery still requires authorized credentials and a real test |
 | Public website | Premium responsive layout, sample chat demo, calculator, pricing, FAQ, demo request form | Implemented; visual QA still required |
 | Admin workspace | Company editor, overview, leads, CRM fields and setup checklist | Implemented |
 | Admin audit history | Persistent event log for company changes, lead updates/deletions, CSV exports, login and logout | Implemented; central operator only |
@@ -30,6 +30,8 @@ The current strongest use case is a managed pilot: configure a company, attach a
 | External embedding | A user-reported test passed on an Emergent preview domain | One preview integration tested; not platform-wide certification |
 
 ## Critical gaps before a paid pilot
+
+Recent hardening also makes the notification API truthful about blocked delivery, prevents activation before the operational checklist is complete, and avoids printing raw exception details that may contain credentials or personal data. These changes do not resolve external provider credentials, legal operator identity, production availability, or the need for a live integration test.
 
 ### 1. Legal operator, privacy and data transfer
 - The platform privacy page still contains placeholders for the operator's full legal name, address/country and privacy contact.
