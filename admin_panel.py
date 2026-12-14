@@ -406,10 +406,15 @@ class AdminPanel:
         host = handler.headers.get("Host", "")
         try:
             parsed = urlparse(origin)
+            secure_origin = parsed.scheme.lower() == "https"
+            local_dev_origin = (
+                parsed.scheme.lower() == "http"
+                and parsed.hostname in ("localhost", "127.0.0.1", "::1")
+            )
             return bool(
                 origin
                 and host
-                and parsed.scheme.lower() == "https"
+                and (secure_origin or local_dev_origin)
                 and parsed.netloc.lower() == host.lower()
                 and not parsed.path
                 and not parsed.params
