@@ -530,9 +530,131 @@ html{scroll-behavior:auto!important}
 .demo-panel,.card,.feature-card,.btn{transform:none!important}
 }
 
-  </style>
+  
+/* Studio 2026: expressive editorial layouts, tactile controls, and restrained motion. */
+:root{--paper:#f4f1e8;--surface:#fffdf8;--ink:#20251f;--muted:#596459;--forest:#315b43;--rust:#a8442e;--rule:#d8d9cf;--scroll-progress:0%}
+::selection{color:#fffdf8;background:#315b43}
+.scroll-progress{position:fixed;inset:0 0 auto;z-index:1200;height:3px;pointer-events:none;background:transparent}
+.scroll-progress span{display:block;width:var(--scroll-progress);height:100%;background:#a8442e;transition:width .08s linear}
+.brand{gap:10px}
+.brand-mark{position:relative;isolation:isolate}
+.brand-mark::after{content:"";position:absolute;inset:-4px;border:1px solid #aeb9aa;border-radius:11px;z-index:-1}
+.nav-links a{position:relative;padding:8px 0}
+.nav-links a::after{content:"";position:absolute;left:0;right:100%;bottom:2px;height:1px;background:#a8442e;transition:right .2s ease}
+.nav-links a:hover::after,.nav-links a[aria-current=location]::after{right:0}
+.nav-links a[aria-current=location]{color:#20251f}
+.nav-toggle{min-width:44px;min-height:44px}
+.hero{padding-top:clamp(78px,9.5vw,142px);padding-bottom:clamp(76px,8vw,112px)}
+.hero>div:first-child{position:relative}
+.hero>div:first-child::before{content:"01 / ВСТРЕЧА С КЛИЕНТОМ";display:block;margin:0 0 20px;color:#7a8177;font-size:10px;font-weight:800;letter-spacing:.16em}
+.hero .eyebrow{margin-bottom:20px}
+h1{max-width:740px;font-size:clamp(49px,6.7vw,88px);line-height:.97;letter-spacing:-.071em}
+.gradient-word{text-decoration-thickness:2px;text-underline-offset:9px}
+.hero-sub{max-width:560px;font-size:clamp(16px,1.25vw,18px)}
+.hero-cta{align-items:center}
+.hero-cta .btn{min-width:196px}
+.trust-row{padding-top:18px;border-top:1px solid var(--rule);max-width:580px}
+.demo-panel{box-shadow:8px 8px 0 #ded9cb}
+.demo-panel:hover{transform:translate(-2px,-2px)!important;box-shadow:11px 11px 0 #ded9cb}
+.demo-top{gap:14px}
+.demo-chat-body{scrollbar-width:thin;scrollbar-color:#c8cec2 transparent}
+.d-msg{animation:studio-message-in .28s ease both}
+.d-msg:nth-child(2){animation-delay:.035s}
+.d-msg:nth-child(3){animation-delay:.07s}
+.d-msg:nth-child(4){animation-delay:.105s}
+.demo-input input{min-height:46px}
+.demo-input button{min-height:46px;white-space:nowrap}
+.demo-input button:disabled,.niche-tab:disabled{opacity:.58;cursor:wait}
+.demo-disclaimer{grid-column:2;grid-row:2;max-width:470px;margin:-18px 0 0;color:#6a7168;font-size:11px;line-height:1.6}
+.proof-rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:0 0 clamp(34px,5vw,62px);padding:23px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.proof-item{display:flex;gap:14px;align-items:flex-start;padding:3px clamp(12px,2vw,25px);border-right:1px solid var(--rule)}
+.proof-item:first-child{padding-left:0}
+.proof-item:last-child{padding-right:0;border-right:0}
+.proof-index{color:#a8442e;font-family:Georgia,"Times New Roman",serif;font-size:22px;line-height:1}
+.proof-item strong{display:block;color:#20251f;font-size:13px;line-height:1.35}
+.proof-item small{display:block;margin-top:6px;color:#626a60;font-size:11px;line-height:1.55}
+section.block{padding:clamp(72px,8vw,112px) 0}
+.sec-head{display:grid;grid-template-columns:minmax(0,.9fr) minmax(220px,.55fr);column-gap:clamp(25px,7vw,110px);align-items:end;max-width:none;margin-bottom:34px}
+.sec-head .section-kicker{grid-column:1/-1;margin-bottom:12px}
+.sec-head h2{max-width:740px}
+.sec-head p{max-width:420px;justify-self:end;margin:0 0 3px}
+.compare-grid{gap:18px}
+.compare-grid .card{padding:clamp(22px,3vw,32px);min-height:100%}
+.compare-grid .card:first-child{background:#f0eee7}
+.compare-grid .card.highlight{background:#eaf0e8}
+.steps-3{gap:0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.steps-3 .card{position:relative;min-height:230px;padding:26px 25px;border:0;border-right:1px solid var(--rule);border-radius:0;background:transparent}
+.steps-3 .card:first-child{padding-left:0}
+.steps-3 .card:last-child{padding-right:0;border-right:0}
+.steps-3 .card:hover{background:#eeece3;box-shadow:none;transform:translateY(-2px)}
+.step-num{display:flex;align-items:center;gap:10px;margin-bottom:36px}
+.step-num::after{content:"";width:34px;height:1px;background:#a8442e}
+.feature-card{position:relative;min-height:275px;padding:clamp(22px,2.4vw,30px)}
+.feature-card:nth-child(2){background:#eaf0e8}
+.feature-card:nth-child(3){background:#f5e9e1}
+.feature-card:nth-child(4){background:#efeee7}
+.feature-icon{position:relative;width:44px;height:44px;margin-bottom:30px}
+.feature-icon::after{content:"";position:absolute;inset:-5px;border:1px solid rgba(49,91,67,.3);border-radius:12px;transform:rotate(7deg)}
+.feature-card h3{max-width:240px;font-family:Georgia,"Times New Roman",serif;font-weight:500;font-size:22px;letter-spacing:-.035em}
+.feature-tag{display:inline-block;margin-top:14px;padding-top:9px;border-top:1px solid #d8d9cf;letter-spacing:.07em}
+.calc-box{gap:clamp(25px,5vw,64px)}
+.calc-result{position:relative;overflow:hidden;padding:clamp(23px,3vw,34px)}
+.calc-result::after{content:"SCENARIO";position:absolute;right:19px;top:18px;color:#956b59;font-size:9px;font-weight:850;letter-spacing:.15em}
+.calc-big{max-width:100%;overflow-wrap:anywhere}
+.pricing-3{align-items:stretch}
+.pricing-3 .card{position:relative;padding:clamp(22px,2.4vw,30px)}
+.pricing-3 .card.highlight{outline:1px solid #8fa68d;outline-offset:3px}
+.price-val{letter-spacing:-.055em}
+.faq-list{border-top:1px solid #bfc5b8}
+details.faq-item{transition:background .18s ease}
+details.faq-item[open]{background:#eeece3}
+details.faq-item summary{gap:20px}
+details.faq-item summary::after{display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border:1px solid #d8d9cf;border-radius:50%;line-height:1}
+.cta-banner{position:relative;overflow:hidden;grid-template-columns:1fr .8fr}
+.cta-banner::after{content:"AA";position:absolute;right:37%;bottom:-.42em;color:rgba(255,253,248,.07);font-family:Georgia,"Times New Roman",serif;font-size:clamp(130px,22vw,290px);line-height:1;pointer-events:none}
+.cta-banner>div{position:relative;z-index:1}
+.inline-form input,.inline-form button{min-height:48px}
+.inline-form input:focus-visible,.inline-form button:focus-visible{outline:3px solid #f4d5c9;outline-offset:3px}
+#ai-launcher{min-height:50px;padding:13px 18px;border-radius:10px}
+#ai-chat-box{max-height:calc(100dvh - 110px)}
+.chat-head{min-height:62px}
+.close-btn{width:44px;height:44px;border-radius:8px}
+.lead-box input,.lead-box button{min-height:44px}
+.sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+html.js-reveal .reveal{opacity:0;translate:0 18px;transition:opacity .55s ease,translate .55s cubic-bezier(.2,.7,.2,1);transition-delay:var(--reveal-delay,0ms)}
+html.js-reveal .reveal.is-visible{opacity:1;translate:0 0}
+@keyframes studio-message-in{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
+@media(max-width:860px){
+  .demo-disclaimer{grid-column:1;grid-row:auto;margin:-18px 0 0}
+  .sec-head{grid-template-columns:1fr;gap:10px}
+  .sec-head p{justify-self:start;max-width:620px}
+  .proof-rail{grid-template-columns:1fr;gap:0;padding:9px 0}
+  .proof-item,.proof-item:first-child,.proof-item:last-child{padding:14px 0;border-right:0;border-bottom:1px solid var(--rule)}
+  .proof-item:last-child{border-bottom:0}
+  .steps-3{grid-template-columns:1fr}
+  .steps-3 .card,.steps-3 .card:first-child,.steps-3 .card:last-child{min-height:0;padding:20px 0;border-right:0;border-bottom:1px solid var(--rule)}
+  .steps-3 .card:last-child{border-bottom:0}
+  .step-num{margin-bottom:15px}
+  .cta-banner{grid-template-columns:1fr}
+  .cta-banner::after{right:8%;bottom:-.32em}
+}
+@media(max-width:560px){
+  .hero>div:first-child::before{margin-bottom:15px}
+  h1{font-size:clamp(43px,12.4vw,60px)}
+  .trust-row{display:grid;gap:8px}
+  .demo-disclaimer{font-size:10px}
+  .proof-item{gap:12px}
+  .cta-banner::after{right:0;font-size:150px}
+}
+@media(prefers-reduced-motion:reduce){
+  html.js-reveal .reveal{opacity:1!important;translate:none!important;transition:none!important}
+  .scroll-progress span,.d-msg{animation:none!important;transition:none!important}
+}
+
+</style>
 </head>
 <body>
+  <div class="scroll-progress" aria-hidden="true"><span></span></div>
   <header>
     <div class="wrap nav">
       <a href="#" class="brand"><span class="brand-mark">A</span>AI-Assist Studio</a>
@@ -566,13 +688,13 @@ html{scroll-behavior:auto!important}
       <div class="demo-panel">
         <div class="demo-top">
           <span class="demo-top-label">Интерактивный пример · данные условные</span>
-          <div class="niche-tabs">
-            <button class="niche-tab active" onclick="switchNiche('detailing', this)">Автодетейлинг</button>
-            <button class="niche-tab" onclick="switchNiche('dental', this)">Стоматология</button>
-            <button class="niche-tab" onclick="switchNiche('school', this)">Онлайн-школа</button>
+          <div class="niche-tabs" role="tablist" aria-label="Выберите пример компании">
+            <button class="niche-tab active" type="button" role="tab" aria-selected="true" onclick="switchNiche('detailing', this)">Автодетейлинг</button>
+            <button class="niche-tab" type="button" role="tab" aria-selected="false" onclick="switchNiche('dental', this)">Стоматология</button>
+            <button class="niche-tab" type="button" role="tab" aria-selected="false" onclick="switchNiche('school', this)">Онлайн-школа</button>
           </div>
         </div>
-        <div class="demo-chat-body" id="hero-messages">
+        <div class="demo-chat-body" id="hero-messages" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Демонстрационный диалог">
           <div class="d-msg bot">Здравствуйте! Я AI-администратор автодетейлинг-студии «Грань». Подскажу по ценам и помогу записаться.</div>
         </div>
         <div class="demo-prompts" id="hero-prompts">
@@ -587,6 +709,12 @@ html{scroll-behavior:auto!important}
       </div>
       <p class="demo-disclaimer">Демонстрационные компании, названия и цены условные. Ответы в демо не являются предложением реальной организации.</p>
     </section>
+
+    <div class="proof-rail" data-reveal aria-label="Ключевые возможности AI-Assist">
+      <div class="proof-item"><span class="proof-index">01</span><div><strong>Отдельно для каждой компании</strong><small>Свой тон, инструкции, домены и оформление.</small></div></div>
+      <div class="proof-item"><span class="proof-index">02</span><div><strong>Понятно посетителю сайта</strong><small>Ответы на вопросы и возможность оставить обращение.</small></div></div>
+      <div class="proof-item"><span class="proof-index">03</span><div><strong>Прозрачно для команды</strong><small>Заявки, статусы, заметки и контроль лимитов.</small></div></div>
+    </div>
 
     <section class="block">
       <div class="sec-head">
@@ -675,7 +803,7 @@ html{scroll-behavior:auto!important}
         </div>
         <div class="calc-result">
           <div style="font-size:13px; color:var(--ink-secondary); font-weight:600;">Теоретическая выручка при условии покупки каждым возвращённым посетителем:</div>
-          <div class="calc-big" id="calc-money">+1 500 BYN / мес</div>
+          <div class="calc-big" id="calc-money">+1 600 BYN / мес</div>
           <p class="calc-note" id="calc-leads">Условный сценарий, не прогноз продаж. Не учитывает конверсию в заказ, себестоимость, расходы на AI и другие затраты.</p>
         </div>
       </div>
@@ -759,9 +887,9 @@ html{scroll-behavior:auto!important}
         <div class="inline-form">
           <input id="f-website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px" placeholder="Оставьте поле пустым" />
           <label class="sr-only" for="f-name">Ваше имя или название компании</label>
-          <input id="f-name" maxlength="100" autocomplete="name" placeholder="Ваше имя или название компании" />
+          <input id="f-name" type="text" maxlength="100" autocomplete="name" placeholder="Ваше имя или название компании" required />
           <label class="sr-only" for="f-phone">Телефон или Telegram для связи</label>
-          <input id="f-phone" maxlength="100" autocomplete="tel" placeholder="Телефон или @telegram для связи" />
+          <input id="f-phone" type="tel" maxlength="100" autocomplete="tel" placeholder="Телефон или @telegram для связи" required />
           <button id="inline-submit" type="button" onclick="submitInlineLead()">Запросить демонстрацию</button>
           <p class="form-note">Оставьте только контакт для ответа на ваш запрос. Не отправляйте пароли, документы или чувствительные сведения.</p>
           <div id="inline-status" role="status" aria-live="polite">Заявка отправлена! Свяжемся с вами.</div>
@@ -791,9 +919,9 @@ html{scroll-behavior:auto!important}
     <div class="lead-box" id="w-lead">
       <input id="w-website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px" placeholder="Оставьте поле пустым" />
       <label class="sr-only" for="w-name">Ваше имя</label>
-      <input id="w-name" maxlength="100" autocomplete="name" placeholder="Ваше имя" />
+      <input id="w-name" type="text" maxlength="100" autocomplete="name" placeholder="Ваше имя" required />
       <label class="sr-only" for="w-phone">Телефон или Telegram</label>
-      <input id="w-phone" maxlength="100" autocomplete="tel" placeholder="Телефон или @telegram" />
+      <input id="w-phone" type="tel" maxlength="100" autocomplete="tel" placeholder="Телефон или @telegram" required />
       <button id="widget-lead-submit" onclick="submitWidgetLead()">Отправить заявку</button>
       <div id="w-lead-status" role="status" style="font-size:12px;color:#047857"></div>
     </div>
@@ -811,6 +939,7 @@ html{scroll-behavior:auto!important}
     }
     const landingSessionId = makeTrackingId();
     const heroHistory = [];
+    let heroBusy = false;
     const widgetHistory = [];
     let widgetLeadSignature = '';
     let widgetLeadRequestId = '';
@@ -836,10 +965,14 @@ html{scroll-behavior:auto!important}
     };
 
     function switchNiche(niche, btn) {
+      if (heroBusy) return;
       currentNiche = niche;
       heroHistory.length = 0;
-      document.querySelectorAll('.niche-tab').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
+      document.querySelectorAll('.niche-tab').forEach(b => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
       const box = document.getElementById('hero-messages');
       box.innerHTML = '';
       addMsgTo(box, nicheIntro[niche].greet, 'bot');
@@ -858,20 +991,39 @@ html{scroll-behavior:auto!important}
       return div;
     }
 
-    function sendHeroQuick(q) { document.getElementById('hero-input').value = q; sendHeroMsg(); }
+    function sendHeroQuick(q) {
+      if (heroBusy) return;
+      document.getElementById('hero-input').value = q;
+      sendHeroMsg();
+    }
 
     async function sendHeroMsg() {
       const inp = document.getElementById('hero-input');
+      const sendButton = document.querySelector('.demo-input button');
+      const tabs = document.querySelectorAll('.niche-tab');
       const text = inp.value.trim();
-      if (!text) return;
+      if (!text || heroBusy) return;
+      heroBusy = true;
       inp.value = '';
+      inp.disabled = true;
+      inp.setAttribute('aria-busy', 'true');
+      if (sendButton) sendButton.disabled = true;
+      tabs.forEach(tab => { tab.disabled = true; });
       const box = document.getElementById('hero-messages');
       addMsgTo(box, text, 'user');
       heroHistory.push({ role: 'user', content: text });
-      const loading = addMsgTo(box, 'Печатает...', 'bot');
-      const reply = await askBackend(currentNiche, heroHistory.slice(-8));
-      loading.textContent = reply;
-      heroHistory.push({ role: 'assistant', content: reply });
+      const loading = addMsgTo(box, 'Печатает…', 'bot');
+      try {
+        const reply = await askBackend(currentNiche, heroHistory.slice(-8));
+        loading.textContent = reply;
+        heroHistory.push({ role: 'assistant', content: reply });
+      } finally {
+        heroBusy = false;
+        inp.disabled = false;
+        inp.removeAttribute('aria-busy');
+        if (sendButton) sendButton.disabled = false;
+        tabs.forEach(tab => { tab.disabled = false; });
+      }
     }
 
     function toggleWidget() {
@@ -899,17 +1051,24 @@ html{scroll-behavior:auto!important}
     }
 
     async function askBackend(niche, history) {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 28000);
       try {
         const res = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ niche, history, session_id: landingSessionId, request_id: makeTrackingId() })
+          body: JSON.stringify({ niche, history, session_id: landingSessionId, request_id: makeTrackingId() }),
+          signal: controller.signal
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
         return data.reply || 'Пожалуйста, уточните вопрос или оставьте заявку.';
       } catch (e) {
-        return e.message || 'Ошибка соединения с сервером.';
+        return e.name === 'AbortError'
+          ? 'Ответ занимает больше времени, чем обычно. Попробуйте отправить вопрос ещё раз.'
+          : (e.message || 'Ошибка соединения с сервером.');
+      } finally {
+        window.clearTimeout(timeoutId);
       }
     }
 
@@ -1016,23 +1175,6 @@ html{scroll-behavior:auto!important}
         }
       });
     }
-    const demoPanel = document.querySelector('.demo-panel');
-    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const finePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
-    if (demoPanel && !reducedMotion && finePointer) {
-      demoPanel.addEventListener('pointermove', event => {
-        const rect = demoPanel.getBoundingClientRect();
-        const x = (event.clientX - rect.left) / rect.width - 0.5;
-        const y = (event.clientY - rect.top) / rect.height - 0.5;
-        demoPanel.style.setProperty('--tilt-x', (y * -4).toFixed(2) + 'deg');
-        demoPanel.style.setProperty('--tilt-y', (x * 5).toFixed(2) + 'deg');
-      });
-      demoPanel.addEventListener('pointerleave', () => {
-        demoPanel.style.setProperty('--tilt-x', '0deg');
-        demoPanel.style.setProperty('--tilt-y', '0deg');
-      });
-    }
-
     function recalc() {
       const vis = Number(document.getElementById('r-visitors').value);
       const chk = Number(document.getElementById('r-check').value);
@@ -1045,6 +1187,67 @@ html{scroll-behavior:auto!important}
       document.getElementById('calc-money').textContent = '+' + money.toLocaleString('ru-RU') + ' BYN / мес';
       document.getElementById('calc-leads').textContent = `Условный сценарий: ${leads} потенциально возвращённых посетителей. Расчёт предполагает, что каждый из них оформит заказ; это не прогноз продаж и не гарантия окупаемости.`;
     }
+
+    // Editorial motion: reveal content once, track reading progress, and mark the current section.
+    (function setupStudioInteractions() {
+      const doc = document.documentElement;
+      const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const revealTargets = document.querySelectorAll(
+        '.proof-rail,.sec-head,.compare-grid > .card,.steps-3 > .card,.feature-card,.calc-box,.pricing-3 > .card,.faq-item,.cta-banner'
+      );
+      if (!reduceMotion && 'IntersectionObserver' in window && revealTargets.length) {
+        doc.classList.add('js-reveal');
+        revealTargets.forEach((element, index) => {
+          element.classList.add('reveal');
+          element.style.setProperty('--reveal-delay', ((index % 4) * 65) + 'ms');
+        });
+        const revealObserver = new IntersectionObserver(entries => {
+          entries.forEach(entry => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              revealObserver.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.12, rootMargin: '0px 0px -5% 0px' });
+        revealTargets.forEach(element => revealObserver.observe(element));
+      }
+
+      const progress = document.querySelector('.scroll-progress');
+      let scheduled = false;
+      function updateProgress() {
+        const range = document.documentElement.scrollHeight - window.innerHeight;
+        const value = range > 0 ? Math.min(100, Math.max(0, window.scrollY / range * 100)) : 0;
+        doc.style.setProperty('--scroll-progress', value.toFixed(2) + '%');
+        scheduled = false;
+      }
+      function scheduleProgress() {
+        if (scheduled) return;
+        scheduled = true;
+        window.requestAnimationFrame(updateProgress);
+      }
+      if (progress) {
+        updateProgress();
+        window.addEventListener('scroll', scheduleProgress, { passive: true });
+        window.addEventListener('resize', scheduleProgress);
+      }
+
+      const nav = document.getElementById('nav-links');
+      const navItems = nav ? Array.from(nav.querySelectorAll('a[href^="#"]')) : [];
+      const sections = navItems.map(link => document.querySelector(link.getAttribute('href'))).filter(Boolean);
+      if ('IntersectionObserver' in window && sections.length) {
+        const navObserver = new IntersectionObserver(entries => {
+          entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+            navItems.forEach(link => {
+              if (link.getAttribute('href') === '#' + entry.target.id) link.setAttribute('aria-current', 'location');
+              else link.removeAttribute('aria-current');
+            });
+          });
+        }, { rootMargin: '-24% 0px -66% 0px', threshold: 0 });
+        sections.forEach(section => navObserver.observe(section));
+      }
+    })();
+    recalc();
   </script>
 </body>
 </html>
