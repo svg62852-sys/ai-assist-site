@@ -43,6 +43,10 @@ def company_activation_issues(
     allowed_origins: list[str],
     monthly_message_limit: int,
     checklist: dict,
+    *,
+    platform_privacy_details_complete: bool,
+    paid_model_configured: bool,
+    admin_password_minimum_length_met: bool,
 ) -> list[str]:
     """Return operational prerequisites that must be met before serving a live client."""
     issues = []
@@ -72,6 +76,12 @@ def company_activation_issues(
     ]
     if missing:
         issues.append("Завершите все 8 этапов подключения, включая проверку передачи заявок.")
+    if not platform_privacy_details_complete:
+        issues.append("Заполните реквизиты оператора в политике конфиденциальности AI-Assist.")
+    if not paid_model_configured:
+        issues.append("Настройте проверенную платную AI-модель и ключ провайдера.")
+    if not admin_password_minimum_length_met:
+        issues.append("Установите пароль администратора длиной не менее 20 символов.")
 
     return issues
 
@@ -915,8 +925,22 @@ class AdminPanel:
                     origins.append(value)
 
             if account_status == "active":
+                privacy_template_complete = False
+                try:
+                    platform_privacy_source = (BASE_DIR / "privacy.html").read_text(encoding="utf-8").lower()
+                    privacy_template_complete = "[укажите" not in platform_privacy_source
+                except OSError:
+                    privacy_template_complete = False
+                configured_model = os.environ.get("LLM_MODEL", "openrouter/free").strip().lower()
+                paid_model_configured = bool(os.environ.get("OPENROUTER_API_KEY")) and configured_model != "openrouter/free"
                 activation_issues = company_activation_issues(
-                    privacy_url, origins, monthly_message_limit, onboarding_checklist
+                    privacy_url,
+                    origins,
+                    monthly_message_limit,
+                    onboarding_checklist,
+                    platform_privacy_details_complete=privacy_template_complete,
+                    paid_model_configured=paid_model_configured,
+                    admin_password_minimum_length_met=len(ADMIN_PASSWORD) >= 20,
                 )
                 if activation_issues:
                     handler.send_json(400, {
