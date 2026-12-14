@@ -32,9 +32,48 @@ ONBOARDING_CHECKLIST_KEYS = (
     "widget_installed",
     "chat_tested",
     "lead_tested",
+    "lead_handoff",
 )
 LOGIN_ATTEMPT_WINDOW_SECONDS = 15 * 60
 LOGIN_ATTEMPT_MAX_FAILURES = 8
+
+
+def company_activation_issues(
+    privacy_url: str,
+    allowed_origins: list[str],
+    monthly_message_limit: int,
+    checklist: dict,
+) -> list[str]:
+    """Return operational prerequisites that must be met before serving a live client."""
+    issues = []
+    parsed_policy = urlparse(str(privacy_url or "").strip())
+    if parsed_policy.scheme != "https" or not parsed_policy.netloc:
+        issues.append("Добавьте действующую HTTPS-ссылку на политику конфиденциальности компании.")
+
+    secure_origins = [
+        str(origin).strip()
+        for origin in (allowed_origins if isinstance(allowed_origins, list) else [])
+        if urlparse(str(origin).strip()).scheme == "https"
+        and bool(urlparse(str(origin).strip()).netloc)
+    ]
+    if not secure_origins:
+        issues.append("Добавьте хотя бы один разрешённый HTTPS-домен сайта.")
+
+    try:
+        limit = int(monthly_message_limit)
+    except (TypeError, ValueError):
+        limit = 0
+    if limit < 1:
+        issues.append("Для активной компании установите положительный месячный лимит AI-сообщений.")
+
+    missing = [
+        key for key in ONBOARDING_CHECKLIST_KEYS
+        if not isinstance(checklist, dict) or checklist.get(key) is not True
+    ]
+    if missing:
+        issues.append("Завершите все 8 этапов подключения, включая проверку передачи заявок.")
+
+    return issues
 
 
 class AdminPanel:
@@ -360,7 +399,7 @@ class AdminPanel:
                 ).fetchone()
             return bool(row)
         except Exception as exc:
-            print("Admin session check failed:", repr(exc))
+            print("Admin session check failed:", type(exc).__name__)
             return False
 
     def _require_admin(self, handler) -> bool:
@@ -454,7 +493,7 @@ class AdminPanel:
                     } for row in renewal_rows],
                 })
             except Exception as exc:
-                print("Admin stats failed:", repr(exc))
+                print("Admin stats failed:", type(exc).__name__)
                 handler.send_json(503, {"error": "Не удалось загрузить статистику"})
             return
 
@@ -486,7 +525,7 @@ class AdminPanel:
                     })
                 handler.send_json(200, {"events": events})
             except Exception as exc:
-                print("Admin audit log load failed:", repr(exc))
+                print("Admin audit log load failed:", type(exc).__name__)
                 handler.send_json(503, {"error": "Не удалось загрузить журнал действий"})
             return
 
@@ -529,7 +568,7 @@ class AdminPanel:
                     } for row in rows],
                 })
             except Exception as exc:
-                print("Admin usage failed:", repr(exc))
+                print("Admin usage failed:", type(exc).__name__)
                 handler.send_json(503, {"error": "Не удалось загрузить статистику использования"})
             return
 
@@ -584,7 +623,7 @@ class AdminPanel:
                     })
                 handler.send_json(200, {"clients": clients})
             except Exception as exc:
-                print("Admin clients load failed:", repr(exc))
+                print("Admin clients load failed:", type(exc).__name__)
                 handler.send_json(503, {"error": "Не удалось загрузить компании"})
             return
 
@@ -687,7 +726,7 @@ class AdminPanel:
                 } for row in rows]
                 handler.send_json(200, {"leads": leads})
             except Exception as exc:
-                print("Admin leads load/export failed:", repr(exc))
+                print("Admin leads load/export failed:", type(exc).__name__)
                 handler.send_json(503, {"error": "Не удалось загрузить или экспортировать заявки"})
             return
 
@@ -711,7 +750,7 @@ class AdminPanel:
                     LOGIN_ATTEMPT_WINDOW_SECONDS,
                 )
             except Exception as exc:
-                print("Persistent admin login rate limit unavailable:", repr(exc))
+                print("Persistent admin login rate limit unavailable:", type(exc).__name__)
                 handler.send_json(503, {"error": "Не удалось проверить ограничение входа. Попробуйте позже."})
                 return
             if not login_allowed:
@@ -751,7 +790,7 @@ class AdminPanel:
                     },
                 )
             except Exception as exc:
-                print("Admin login storage failed:", repr(exc))
+                print("Admin login storage failed:", type(exc).__name__)
                 handler.send_json(503, {"error": "Не удалось создать сессию"})
             return
 
@@ -777,7 +816,7 @@ class AdminPanel:
                     },
                 )
             except Exception as exc:
-                print("Admin logout failed:", repr(exc))
+                print("Admin logout failed:", type(exc).__name__)
                 handler.send_json(503, {"error": "Не удалось завершить сессию"})
             return
 
@@ -833,9 +872,6 @@ class AdminPanel:
             if account_status not in ("trial", "active", "paused", "closed"):
                 handler.send_json(400, {"error": "Некорректный статус клиента"})
                 return
-            if account_status == "active" and not privacy_url:
-                handler.send_json(400, {"error": "Для активного клиента укажите ссылку на политику конфиденциальности компании"})
-                return
             try:
                 connected_at = date.fromisoformat(connected_at_raw) if connected_at_raw else date.today()
                 renewal_date = date.fromisoformat(renewal_date_raw) if renewal_date_raw else None
@@ -877,6 +913,17 @@ class AdminPanel:
                     return
                 if value not in origins:
                     origins.append(value)
+
+            if account_status == "active":
+                activation_issues = company_activation_issues(
+                    privacy_url, origins, monthly_message_limit, onboarding_checklist
+                )
+                if activation_issues:
+                    handler.send_json(400, {
+                        "error": "Нельзя активировать компанию: " + " ".join(activation_issues),
+                        "issues": activation_issues,
+                    })
+                    return
 
             if not name or not system_prompt:
                 handler.send_json(400, {"error": "Заполните название компании и инструкцию AI"})
@@ -971,7 +1018,7 @@ class AdminPanel:
                     ),
                 })
             except Exception as exc:
-                print("Admin client save failed:", repr(exc))
+                print("Admin client save failed:", type(exc).__name__)
                 handler.send_json(503, {"error": "Не удалось сохранить компанию"})
             return
 
@@ -1015,7 +1062,7 @@ class AdminPanel:
                     return
                 handler.send_json(200, {"status": "ok", "id": lead_id})
             except Exception as exc:
-                print("Admin lead update failed:", repr(exc))
+                print("Admin lead update failed:", type(exc).__name__)
                 handler.send_json(503, {"error": "Не удалось сохранить изменения заявки"})
             return
 
@@ -1049,7 +1096,7 @@ class AdminPanel:
                     return
                 handler.send_json(200, {"status": "ok", "id": lead_id})
             except Exception as exc:
-                print("Admin lead deletion failed:", repr(exc))
+                print("Admin lead deletion failed:", type(exc).__name__)
                 handler.send_json(503, {"error": "Не удалось удалить заявку"})
             return
 
