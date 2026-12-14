@@ -72,7 +72,17 @@ def get_client(client_id: str | None) -> dict | None:
     if not isinstance(client_id, str) or not CLIENT_ID_RE.fullmatch(client_id):
         return None
     config = CLIENTS.get(client_id)
-    return config if isinstance(config, dict) else None
+    if not client_is_available(config):
+        return None
+    return config
+
+
+def client_is_available(config: dict | None) -> bool:
+    """Only trial and active clients may serve public widget requests."""
+    if not isinstance(config, dict):
+        return False
+    status = str(config.get("account_status", "trial")).strip().lower()
+    return status in ("trial", "active")
 
 
 def origin_allowed(origin: str | None, config: dict | None) -> bool:
@@ -88,8 +98,9 @@ def origin_allowed(origin: str | None, config: dict | None) -> bool:
 def origin_allowed_for_any_client(origin: str | None) -> bool:
     return bool(origin) and any(
         origin_allowed(origin, config)
-        for config in CLIENTS.values()
-        if isinstance(config, dict)
+        for client_id in CLIENTS
+        for config in [get_client(client_id)]
+        if config is not None
     )
 
 
@@ -113,8 +124,21 @@ def ensure_database_schema(conn) -> None:
             company TEXT NOT NULL,
             name TEXT NOT NULL,
             contact TEXT NOT NULL,
-            source_origin TEXT
+            source_origin TEXT,
+            submission_id VARCHAR(64)
         )
+        """
+    )
+    conn.execute(
+        """
+        ALTER TABLE ai_assist_leads
+        ADD COLUMN IF NOT EXISTS submission_id VARCHAR(64)
+        """
+    )
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_assist_leads_submission
+        ON ai_assist_leads (submission_id)
         """
     )
     conn.execute(
@@ -200,23 +224,40 @@ def init_database() -> bool:
         return False
 
 
-def save_lead(client_id: str, company: str, name: str, contact: str, origin: str | None) -> int:
-    """Persist one lead. Returns the new database row ID."""
+def save_lead(
+    client_id: str,
+    company: str,
+    name: str,
+    contact: str,
+    origin: str | None,
+    submission_id: str,
+) -> tuple[int, bool]:
+    """Persist one lead idempotently. Returns (lead ID, whether a new row was created)."""
     with db_connect() as conn:
         # Also ensure schema here: Neon Free can wake from idle after app startup.
         ensure_database_schema(conn)
         row = conn.execute(
             """
             INSERT INTO ai_assist_leads
-                (client_id, company, name, contact, source_origin)
-            VALUES (%s, %s, %s, %s, %s)
+                (client_id, company, name, contact, source_origin, submission_id)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT (submission_id) DO NOTHING
             RETURNING id
             """,
-            (client_id, company[:150], name[:100], contact[:100], origin[:300] if origin else None),
+            (
+                client_id, company[:150], name[:100], contact[:100],
+                origin[:300] if origin else None, submission_id,
+            ),
         ).fetchone()
-        if not row:
-            raise RuntimeError("Database did not return a lead ID")
-        return int(row[0])
+        if row:
+            return int(row[0]), True
+        existing = conn.execute(
+            "SELECT id FROM ai_assist_leads WHERE submission_id = %s",
+            (submission_id,),
+        ).fetchone()
+        if not existing:
+            raise RuntimeError("Database did not return a lead ID after idempotent insert")
+        return int(existing[0]), False
 
 
 def reserve_usage_event(client_id: str, session_id: str, event_id: str) -> tuple[bool, int, int, str, str]:
@@ -398,13 +439,10 @@ def get_telegram_chats() -> list[dict]:
     return list(chats.values())[-20:]
 
 
-def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
-    if not OPENROUTER_API_KEY:
-        return "AI-консультант временно не настроен. Пожалуйста, оставьте заявку.", False
-
+def sanitize_chat_history(history: object) -> list[dict]:
+    """Keep only bounded user/assistant messages before forwarding to an AI provider."""
     if not isinstance(history, list):
-        history = []
-
+        return []
     safe_history = []
     for item in history[-10:]:
         if not isinstance(item, dict):
@@ -413,7 +451,14 @@ def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
         content = item.get("content")
         if role in ("user", "assistant") and isinstance(content, str):
             safe_history.append({"role": role, "content": content[:2000]})
+    return safe_history
 
+
+def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
+    if not OPENROUTER_API_KEY:
+        return "AI-консультант временно не настроен. Пожалуйста, оставьте заявку.", False
+
+    safe_history = sanitize_chat_history(history)
     messages = [{"role": "system", "content": system_prompt[:12000]}] + safe_history
     payload = json.dumps(
         {
@@ -460,7 +505,8 @@ def ask_openrouter(system_prompt: str, history: list) -> tuple[str, bool]:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AI-Assist/2.1"
+    server_version = "AI-Assist"
+    sys_version = ""
 
     def log_message(self, fmt, *args):
         print("[%s] %s" % (self.log_date_time_string(), fmt % args))
@@ -472,6 +518,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         if allowed_origin:
             self.send_header("Access-Control-Allow-Origin", allowed_origin)
             self.send_header("Vary", "Origin")
@@ -537,6 +585,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
             self.end_headers()
             self.wfile.write(body)
             return
@@ -546,6 +597,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
             self.end_headers()
             self.wfile.write(body)
             return
@@ -719,8 +775,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(429, {"error": "Форма временно перегружена. Попробуйте позже."}, allowed_origin=origin if client_id else None)
                 return
 
+            request_id = str(data.get("request_id", "")).strip()
+            if not TRACKING_ID_RE.fullmatch(request_id):
+                request_id = "lead_" + secrets.token_hex(16)
+            submission_id = hashlib.sha256(
+                (saved_client_id + ":" + request_id).encode("utf-8")
+            ).hexdigest()
             try:
-                lead_id = save_lead(saved_client_id, company, name, contact, origin)
+                lead_id, created = save_lead(
+                    saved_client_id, company, name, contact, origin, submission_id
+                )
             except Exception as exc:
                 print("Could not save lead to PostgreSQL:", repr(exc))
                 self.send_json(503, {"error": "Не удалось сохранить заявку. Повторите попытку позже."}, allowed_origin=origin if client_id else None)
@@ -732,7 +796,7 @@ class Handler(BaseHTTPRequestHandler):
                 notification_chat_id = str(config.get("telegram_chat_id") or "").strip()
             if not notification_chat_id:
                 notification_chat_id = ADMIN_TELEGRAM_CHAT_ID
-            if notification_chat_id and TELEGRAM_BOT_TOKEN:
+            if created and notification_chat_id and TELEGRAM_BOT_TOKEN:
                 try:
                     telegram_notified = send_telegram_notification(
                         notification_chat_id, lead_id, company, name, contact, origin
@@ -741,10 +805,11 @@ class Handler(BaseHTTPRequestHandler):
                     # A persisted lead stays successful even if Telegram is temporarily down.
                     print("Telegram notification failed for lead", lead_id, ":", repr(exc))
 
-            print(f"NEW LEAD SAVED: id={lead_id}, client_id={saved_client_id}, company={company}")
+            if created:
+                print(f"NEW LEAD SAVED: id={lead_id}, client_id={saved_client_id}, company={company}")
             self.send_json(
                 200,
-                {"status": "ok", "lead_id": lead_id, "telegram_notified": telegram_notified},
+                {"status": "ok", "lead_id": lead_id, "duplicate": not created, "telegram_notified": telegram_notified},
                 allowed_origin=origin if client_id else None,
             )
             return

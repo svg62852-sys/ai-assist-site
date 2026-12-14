@@ -19,13 +19,10 @@ PORT = int(os.getenv("PORT", "8000"))
 
 NICHE_PROMPTS = {
     "studio": """
-Ты — вежливый AI-консультант студии внедрения чат-виджетов для бизнеса (Беларусь / СНГ).
-Отвечай деловым, спокойным языком (2–4 предложения).
-Тарифы:
-- Старт (350 BYN, 1–2 дня): установка на любой сайт (Tilda, WordPress, самописный), обучение по прайсу и FAQ, сбор заявок.
-- Бизнес (550 BYN, 3–4 дня): всё из Старта + выгрузка лидов в таблицу/CRM, дизайн под брендбук, уведомления менеджеру.
-- Поддержка (100 BYN/мес): контроль работы, обновление цен и сценариев.
-Предлагай бесплатный 2-дневный тест-драйв на сайте клиента и кнопку «Оставить заявку».
+Ты — демонстрационный AI-консультант платформы AI-Assist. Отвечай деловым, спокойным языком в 2–4 предложениях.
+AI-Assist предоставляет настраиваемый чат-виджет для сайта, использующий инструкции и материалы конкретной компании. В административной панели доступны настройки компаний, разрешённых доменов, лимитов, заявок, статусов и CSV-экспорт.
+На публичной странице указаны примеры тарифов: «Старт» — 350 BYN разово, «Бизнес» — 550 BYN разово, «Поддержка» — 100 BYN/мес. Расходы на AI-провайдера могут оплачиваться отдельно. Объём работ, сроки, тестирование и сопровождение согласуются после проверки сайта и материалов.
+Не обещай фиксированную скорость ответа, работу без перебоев, гарантированный рост продаж, бесплатный тест или интеграции, которых нет в описании. Не выдумывай условия. Если не знаешь ответ — предложи оставить заявку.
 """.strip(),
     "detailing": """
 Ты — AI-администратор автодетейлинг-студии «Грань» (Минск). Отвечай кратко и по делу (2–3 предложения).
@@ -49,7 +46,14 @@ HTML_PAGE = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Внедрение AI-консультантов для сайтов бизнеса</title>
+  <title>AI-Assist — AI-консультант и сбор заявок для сайта бизнеса</title>
+  <meta name="description" content="AI-Assist — настраиваемый AI-виджет для сайта бизнеса: ответы по материалам компании, сбор заявок, контроль обращений и лимитов в административной панели.">
+  <meta name="theme-color" content="#080b18">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="AI-Assist — AI-консультант для сайта бизнеса">
+  <meta property="og:description" content="Настраиваемый AI-виджет, который помогает отвечать на вопросы посетителей и собирать обращения в одной панели.">
+  <meta property="og:locale" content="ru_BY">
+  <meta name="robots" content="index,follow">
   <style>
     :root {
       --bg: #fafafa;
@@ -231,41 +235,181 @@ HTML_PAGE = """<!DOCTYPE html>
       .hero, .compare-grid, .steps-3, .calc-box, .pricing-3, .cta-banner { grid-template-columns: 1fr; }
       .nav-links { display: none; }
     }
+
+    /* Premium AI-Assist visual system: 3D depth, accessible motion, responsive layout. */
+    :root { --bg:#070b18; --surface:#10182b; --surface-muted:#151f35; --ink:#f5f7ff; --ink-secondary:#b7c2d8; --ink-muted:#8391ac; --border:rgba(173,190,223,.17); --accent:#a78bfa; --accent-soft:rgba(139,92,246,.14); --green:#52e4bd; --green-soft:rgba(82,228,189,.12); }
+    html { scroll-padding-top:92px; }
+    body { color:var(--ink); background:radial-gradient(ellipse at 15% 8%,rgba(64,72,180,.18),transparent 34%),radial-gradient(ellipse at 88% 28%,rgba(90,56,169,.14),transparent 30%),#070b18; overflow-x:hidden; }
+    body::before { content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.18;background-image:linear-gradient(rgba(173,190,223,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(173,190,223,.08) 1px,transparent 1px);background-size:64px 64px;mask-image:linear-gradient(to bottom,black,transparent 78%); }
+    .wrap { max-width:1440px;width:min(100% - 48px,1440px);padding:0; }
+    header { background:rgba(7,11,24,.76);border-bottom:1px solid rgba(173,190,223,.12);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%); }
+    .nav { min-height:78px;height:auto;gap:22px; }
+    .brand { color:#f5f7ff;font-size:17px;letter-spacing:-.04em; }
+    .brand-mark { width:34px;height:34px;border-radius:11px;background:linear-gradient(145deg,#a78bfa,#4f46e5 58%,#22d3ee);box-shadow:0 8px 26px rgba(107,87,255,.35);font-size:16px; }
+    .nav-links { gap:clamp(14px,2.2vw,32px); }
+    .nav-links a { color:#b7c2d8;font-size:13px;transition:color .2s ease; }
+    .nav-links a:hover { color:#fff; }
+    .btn { border-radius:13px;min-height:44px;padding:11px 17px;transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease,background .22s ease; }
+    .btn:hover { transform:translateY(-2px); }
+    .btn-dark { color:#fff;border:1px solid rgba(196,181,253,.4);background:linear-gradient(115deg,#6d5dfc,#8b5cf6 48%,#2d9cf0);box-shadow:0 12px 28px rgba(94,75,230,.27),inset 0 1px rgba(255,255,255,.22); }
+    .btn-dark:hover { background:linear-gradient(115deg,#8175ff,#9b6cff 48%,#46b0ff);box-shadow:0 16px 34px rgba(94,75,230,.38); }
+    .btn-outline { color:#edf1ff;border-color:rgba(173,190,223,.27);background:rgba(255,255,255,.035); }
+    .btn-outline:hover { background:rgba(255,255,255,.09);border-color:rgba(196,181,253,.55); }
+    .btn-lg { min-height:52px;padding:14px 23px;font-size:14px; }
+    .nav-toggle { display:none;border:1px solid rgba(173,190,223,.22);background:rgba(255,255,255,.05);color:#fff;border-radius:12px;width:44px;height:44px;font-size:19px;cursor:pointer; }
+    .hero { position:relative;isolation:isolate;min-height:680px;padding:clamp(70px,8vw,126px) 0 clamp(70px,8vw,120px);grid-template-columns:minmax(0,1.02fr) minmax(430px,.98fr);gap:clamp(30px,5vw,76px);perspective:1500px; }
+    .hero::before { content:"";position:absolute;z-index:-1;width:520px;height:520px;right:2%;top:2%;border-radius:50%;background:radial-gradient(circle at 34% 28%,rgba(34,211,238,.2),rgba(139,92,246,.18) 35%,rgba(79,70,229,.05) 62%,transparent 72%);filter:blur(14px);animation:orb-drift 13s ease-in-out infinite alternate; }
+    .hero::after { content:"";position:absolute;z-index:-1;width:280px;height:280px;left:-150px;bottom:10%;border-radius:50%;border:1px solid rgba(167,139,250,.22);box-shadow:0 0 80px rgba(99,102,241,.18),inset 0 0 60px rgba(99,102,241,.1);transform:rotateX(65deg) rotateZ(-22deg);animation:orbit-slow 20s linear infinite; }
+    .hero > div:first-child { position:relative;z-index:1; }
+    .eyebrow { color:#8df0d6;background:rgba(44,190,163,.1);border:1px solid rgba(82,228,189,.25);padding:8px 13px;border-radius:999px;letter-spacing:.03em;font-size:11px;box-shadow:inset 0 1px rgba(255,255,255,.06); }
+    .eyebrow-pulse { width:7px;height:7px;border-radius:50%;background:#52e4bd;box-shadow:0 0 0 5px rgba(82,228,189,.12),0 0 18px #52e4bd; }
+    h1 { max-width:760px;font-size:clamp(43px,5.3vw,76px);line-height:1.015;letter-spacing:-.065em;font-weight:760;color:#f5f7ff;text-wrap:balance; }
+    .gradient-word { background:linear-gradient(95deg,#c4b5fd 0%,#8b9cff 45%,#6ee7f9 100%);color:transparent;-webkit-background-clip:text;background-clip:text; }
+    .hero-sub { max-width:610px;color:#aebbd3;font-size:clamp(16px,1.35vw,19px);line-height:1.75; }
+    .trust-row { gap:12px 22px;color:#91a0bc;font-size:12px; }
+    .trust-row span::before { color:#52e4bd; }
+    .demo-panel { position:relative;z-index:2;transform:perspective(1500px) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) rotateY(-4deg) rotateX(2deg);transform-style:preserve-3d;border:1px solid rgba(184,197,232,.24);border-radius:26px;background:linear-gradient(145deg,rgba(27,37,65,.97),rgba(11,17,34,.98) 58%,rgba(19,24,54,.98));box-shadow:0 38px 100px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.035),inset 0 1px rgba(255,255,255,.12);transition:transform .3s ease,box-shadow .3s ease; }
+    .demo-panel::before { content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(130deg,rgba(167,139,250,.1),transparent 32%,transparent 70%,rgba(34,211,238,.09)); }
+    .demo-panel::after { content:"";position:absolute;z-index:-1;left:9%;right:9%;bottom:-24px;height:44px;border-radius:50%;background:rgba(99,102,241,.27);filter:blur(28px); }
+    .demo-top { background:rgba(255,255,255,.035);border-bottom-color:rgba(173,190,223,.13);padding:15px 17px; }
+    .demo-top-label { color:#c9d2e5;font-size:11px; }
+    .niche-tab { color:#bdc8dd;background:rgba(255,255,255,.04);border-color:rgba(173,190,223,.16);border-radius:9px;padding:7px 10px; }
+    .niche-tab.active { background:linear-gradient(120deg,#6659e8,#4b8de8);border-color:rgba(196,181,253,.5);color:#fff;box-shadow:0 7px 18px rgba(81,87,218,.3); }
+    .demo-chat-body { height:310px;padding:20px; }
+    .d-msg { border-radius:16px;padding:12px 15px;font-size:13px;box-shadow:0 5px 18px rgba(0,0,0,.13); }
+    .d-msg.bot { background:rgba(255,255,255,.075);color:#e9edfa;border:1px solid rgba(173,190,223,.1); }
+    .d-msg.user { background:linear-gradient(120deg,#6659e8,#397fe0);color:#fff; }
+    .demo-prompts { border-top-color:rgba(173,190,223,.12); }
+    .p-chip { border:1px solid rgba(139,92,246,.25);background:rgba(139,92,246,.13);color:#c9c1ff;border-radius:999px;padding:7px 12px;transition:background .2s,transform .2s; }
+    .p-chip:hover { background:rgba(139,92,246,.24);transform:translateY(-1px); }
+    .demo-input { border-top-color:rgba(173,190,223,.12); }
+    .demo-input input { color:#f5f7ff;background:rgba(255,255,255,.055);border-color:rgba(173,190,223,.2);border-radius:11px;min-height:44px; }
+    .demo-input input::placeholder { color:#8291ad; }
+    .demo-input input:focus { border-color:#9b8aff;box-shadow:0 0 0 3px rgba(139,92,246,.16); }
+    .demo-disclaimer { margin:18px 6px 0;color:#8391ac;font-size:11px;line-height:1.5;text-align:center; }
+    .sr-only { position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important; }
+    section.block { position:relative;padding:clamp(68px,7vw,104px) 0;border-top:1px solid rgba(173,190,223,.1); }
+    .sec-head { max-width:760px;margin-bottom:38px; }
+    .section-kicker { margin-bottom:12px;color:#8c85ff;font-size:10px;font-weight:800;letter-spacing:.18em; }
+    .sec-head h2 { color:#f3f6ff;font-size:clamp(30px,3.3vw,46px);line-height:1.1;letter-spacing:-.05em; }
+    .sec-head p { color:#9eabc4;font-size:15px;line-height:1.75; }
+    .card,.feature-card { position:relative;overflow:hidden;border:1px solid rgba(173,190,223,.16);border-radius:22px;background:linear-gradient(145deg,rgba(21,31,55,.94),rgba(12,19,37,.98));color:#eef2ff;box-shadow:0 20px 46px rgba(0,0,0,.18),inset 0 1px rgba(255,255,255,.055);transition:transform .28s ease,border-color .28s ease,box-shadow .28s ease; }
+    .card:hover,.feature-card:hover { transform:translateY(-6px);border-color:rgba(167,139,250,.42);box-shadow:0 28px 60px rgba(0,0,0,.28),0 0 28px rgba(111,91,235,.09); }
+    .card.highlight { border-color:rgba(167,139,250,.55);background:linear-gradient(145deg,rgba(39,40,83,.96),rgba(14,22,43,.98));box-shadow:0 22px 60px rgba(75,64,175,.16),inset 0 1px rgba(255,255,255,.08); }
+    .card h3 { color:#f4f6ff; }
+    .clean-list { color:#acb8cf; }
+    .bad li::before { color:#fb7185; }
+    .good li::before { color:#52e4bd; }
+    .step-num { color:#a99bff; }
+    .card p.small { color:#aab6ce;line-height:1.7; }
+    .calc-box { border:1px solid rgba(173,190,223,.18);border-radius:26px;padding:clamp(22px,3vw,38px);background:linear-gradient(145deg,rgba(18,27,49,.98),rgba(10,16,31,.98));box-shadow:0 24px 70px rgba(0,0,0,.22); }
+    .slider-label { color:#dce3f3; }
+    input[type="range"] { accent-color:#9d8cff; }
+    .calc-result { border:1px solid rgba(139,92,246,.24);background:linear-gradient(140deg,rgba(110,86,230,.16),rgba(34,211,238,.07));border-radius:18px; }
+    .calc-result > div:first-child { color:#bdc8df!important; }
+    .calc-big { color:#e9e8ff;font-size:clamp(28px,3vw,40px); }
+    .calc-note { color:#95a3bd; }
+    .pricing-3 .card { min-height:100%; }
+    .price-val { color:#fff; }
+    .price-val span { color:#a9b5cb; }
+    .price-desc { color:#a9b5cb;line-height:1.6; }
+    .faq-list { gap:12px; }
+    details.faq-item { background:linear-gradient(145deg,rgba(19,29,51,.96),rgba(11,18,35,.98));border-color:rgba(173,190,223,.16);border-radius:16px;color:#eef2ff; }
+    details.faq-item summary { color:#edf1ff;min-height:30px; }
+    details.faq-item summary::after { color:#a99bff; }
+    details.faq-item p { color:#aab6ce;line-height:1.7; }
+    .cta-banner { position:relative;overflow:hidden;isolation:isolate;border:1px solid rgba(167,139,250,.32);border-radius:28px;padding:clamp(26px,4vw,48px);background:radial-gradient(circle at 90% 20%,rgba(34,211,238,.2),transparent 32%),linear-gradient(125deg,#242052,#111c3b 58%,#0a142d);box-shadow:0 30px 85px rgba(0,0,0,.32),inset 0 1px rgba(255,255,255,.08); }
+    .cta-banner h2 { color:#fff;font-size:clamp(27px,3vw,38px);letter-spacing:-.04em; }
+    .cta-banner p { color:#c0c9df;line-height:1.7; }
+    .inline-form input { border-color:rgba(173,190,223,.26);background:rgba(6,10,24,.42);border-radius:12px;min-height:48px;color:#fff; }
+    .inline-form input::placeholder { color:#8997b3; }
+    .inline-form input:focus { outline:3px solid rgba(139,92,246,.26);border-color:#a99bff; }
+    .inline-form button { border-radius:12px;min-height:48px;color:#fff;background:linear-gradient(115deg,#7967f4,#4f8bea);box-shadow:0 10px 24px rgba(75,90,220,.28); }
+    .inline-form button:hover { transform:translateY(-2px); }
+    .form-note { margin:0;color:#9eabc4!important;font-size:11px!important; }
+    #inline-status { color:#70e6c5; }
+    footer { color:#8492ad;border-top-color:rgba(173,190,223,.12); }
+    footer a { color:#c4b5fd!important; }
+    #ai-launcher { color:#fff;background:linear-gradient(120deg,#6d5dfc,#8b5cf6 55%,#278fe9);border:1px solid rgba(255,255,255,.25);box-shadow:0 14px 34px rgba(89,76,223,.38);transition:transform .2s,box-shadow .2s; }
+    #ai-launcher:hover { transform:translateY(-3px);box-shadow:0 18px 42px rgba(89,76,223,.48); }
+    #ai-chat-box { background:#0e172c;border-color:rgba(173,190,223,.2);border-radius:20px;box-shadow:0 28px 90px rgba(0,0,0,.55); }
+    .chat-head { background:linear-gradient(120deg,#5143bd,#27366f 65%,#1b527e); }
+    .chat-head small { color:#c5d1ec; }
+    .chat-msgs { background:#0a1122; }
+    .d-msg.bot { background:#17243d;color:#eaf0ff; }
+    .d-msg.user { background:linear-gradient(120deg,#6659e8,#397fe0); }
+    .lead-box { background:#101c32;border-top-color:rgba(173,190,223,.13); }
+    .lead-box input { min-height:43px;background:#0b1428;color:#f2f5ff;border-color:rgba(173,190,223,.2); }
+    .lead-box input::placeholder { color:#8c9ab4; }
+    .lead-box button { background:linear-gradient(120deg,#13a887,#0e8e9b);min-height:44px; }
+    .demo-input input:focus-visible,.btn:focus-visible,.p-chip:focus-visible,.niche-tab:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible { outline:3px solid rgba(139,92,246,.72);outline-offset:3px; }
+    .feature-grid { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px; }
+    .feature-card { min-height:260px;padding:25px 23px; }
+    .feature-card::after { content:"";position:absolute;width:170px;height:170px;right:-80px;top:-80px;border-radius:50%;background:radial-gradient(circle,rgba(139,92,246,.22),transparent 70%);pointer-events:none; }
+    .feature-icon { display:grid;place-items:center;width:48px;height:48px;margin-bottom:24px;border-radius:15px;color:#d7ceff;font-size:24px;background:linear-gradient(145deg,rgba(139,92,246,.24),rgba(34,211,238,.11));border:1px solid rgba(167,139,250,.22);box-shadow:inset 0 1px rgba(255,255,255,.1); }
+    .feature-card h3 { color:#f2f4ff;font-size:17px;line-height:1.3;letter-spacing:-.025em;margin:0 0 12px; }
+    .feature-card p { color:#a6b2ca;font-size:13px;line-height:1.7;margin:0 0 20px; }
+    .feature-tag { color:#b9aaff;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase; }
+    .nav-toggle { flex:none; }
+    @keyframes orb-drift { from{transform:translate3d(0,0,0) scale(.94)}to{transform:translate3d(-28px,20px,0) scale(1.04)} }
+    @keyframes orbit-slow { from{transform:rotateX(65deg) rotateZ(-22deg)}to{transform:rotateX(65deg) rotateZ(338deg)} }
+    @media(max-width:1080px) { .hero{grid-template-columns:minmax(0,1fr) minmax(360px,.92fr);gap:30px}.feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+    @media(max-width:860px) {
+      .wrap{width:min(100% - 36px,700px)}.nav{min-height:70px;flex-wrap:wrap}
+      .nav-toggle{display:inline-grid;place-items:center;margin-left:auto}.nav-cta{display:none}
+      .nav-links{display:none;position:absolute;top:70px;left:0;right:0;padding:16px 20px 20px;background:rgba(8,12,26,.97);border-bottom:1px solid rgba(173,190,223,.15);box-shadow:0 20px 34px rgba(0,0,0,.24)}
+      .nav-links.is-open{display:flex;flex-direction:column;align-items:stretch;gap:0}.nav-links a{padding:13px 8px;border-bottom:1px solid rgba(173,190,223,.1)}
+      .hero{min-height:auto;padding:68px 0 72px;grid-template-columns:1fr}.hero::before{width:380px;height:380px;right:-12%;top:24%}
+      .demo-panel{transform:none}.compare-grid,.steps-3,.calc-box,.pricing-3,.cta-banner{grid-template-columns:1fr}.feature-grid{grid-template-columns:1fr 1fr}
+    }
+    @media(max-width:560px) {
+      .wrap{width:min(100% - 28px,480px)}.hero{padding:52px 0 60px}h1{font-size:clamp(40px,12vw,56px)}
+      .hero-cta{display:grid;grid-template-columns:1fr}.hero-cta .btn{width:100%}
+      .demo-panel{border-radius:20px}.demo-top{align-items:flex-start}.niche-tabs{width:100%}
+      .niche-tab{flex:1;padding:7px 6px;font-size:10px}.demo-chat-body{height:280px;padding:14px}
+      .feature-grid{grid-template-columns:1fr}.feature-card{min-height:0}.cta-banner{padding:23px 19px;border-radius:22px}
+      #ai-chat-box{right:10px;bottom:78px;width:calc(100vw - 20px);max-width:none}#ai-launcher{right:13px;bottom:13px}
+    }
+    @media(prefers-reduced-motion:reduce) {
+      *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+      .demo-panel,.card,.feature-card,.btn{transform:none!important}
+    }
   </style>
 </head>
 <body>
   <header>
     <div class="wrap nav">
       <a href="#" class="brand"><span class="brand-mark">A</span>AI-Assist Studio</a>
-      <div class="nav-links">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть меню" aria-expanded="false" aria-controls="nav-links">☰</button>
+      <nav class="nav-links" id="nav-links" aria-label="Основная навигация">
         <a href="#how">Как работает</a>
-        <a href="#calc">Окупаемость</a>
+        <a href="#features">Возможности</a>
         <a href="#pricing">Тарифы</a>
         <a href="#faq">Вопросы</a>
-      </div>
-      <a href="#order" class="btn btn-dark">Запросить демонстрацию</a>
+      </nav>
+      <a href="#order" class="btn btn-dark nav-cta">Запросить демонстрацию</a>
     </div>
   </header>
 
   <main class="wrap">
     <section class="hero">
       <div>
-        <div class="eyebrow">● AI-консультант для сайта вашего бизнеса</div>
-        <h1>Помогает посетителям сайта разобраться в услугах и оставить заявку</h1>
-        <p class="hero-sub">Отвечает на типовые вопросы по информации вашей компании, объясняет услуги и помогает посетителям отправить заявку. Скорость и доступность ответов зависят от AI-провайдера и нагрузки.</p>
+        <div class="eyebrow"><span class="eyebrow-pulse"></span> AI-ассистент для сайтов компаний</div>
+        <h1>Превратите вопросы посетителей сайта в <span class="gradient-word">понятные обращения</span></h1>
+        <p class="hero-sub">Настраиваемый AI-виджет отвечает по материалам вашей компании, помогает разобраться в услугах и предлагает оставить заявку. Вы управляете настройками, доменами, лимитами и обращениями из одной панели.</p>
         <div class="hero-cta">
-          <a href="#order" class="btn btn-dark btn-lg">Протестировать на своём прайсе</a>
-          <a href="#pricing" class="btn btn-outline btn-lg">Тарифы от 350 BYN</a>
+          <a href="#order" class="btn btn-dark btn-lg">Запросить демонстрацию <span aria-hidden="true">↗</span></a>
+          <a href="#features" class="btn btn-outline btn-lg">Изучить возможности</a>
         </div>
         <div class="trust-row">
-          <span>Подключение через JavaScript-код</span>
-          <span>Тестовый запуск по согласованию</span>
+          <span>Отдельные настройки для каждой компании</span>
+          <span>Заявки и лимиты в панели управления</span>
         </div>
       </div>
 
       <div class="demo-panel">
         <div class="demo-top">
-          <span class="demo-top-label">Интерактивное демо:</span>
+          <span class="demo-top-label">Интерактивный пример · данные условные</span>
           <div class="niche-tabs">
             <button class="niche-tab active" onclick="switchNiche('detailing', this)">Автодетейлинг</button>
             <button class="niche-tab" onclick="switchNiche('dental', this)">Стоматология</button>
@@ -280,10 +424,12 @@ HTML_PAGE = """<!DOCTYPE html>
           <button class="p-chip" onclick="sendHeroQuick('Сколько длится химчистка?')">Сроки химчистки</button>
         </div>
         <div class="demo-input">
-          <input id="hero-input" placeholder="Спросите что-нибудь в этой нише..." onkeydown="if(event.key==='Enter') sendHeroMsg()" />
-          <button class="btn btn-dark" onclick="sendHeroMsg()">Отправить</button>
+          <label class="sr-only" for="hero-input">Ваш вопрос демонстрационному консультанту</label>
+          <input id="hero-input" maxlength="1000" aria-label="Ваш вопрос" placeholder="Задайте вопрос о примере..." onkeydown="if(event.key==='Enter') sendHeroMsg()" />
+          <button class="btn btn-dark" type="button" onclick="sendHeroMsg()">Отправить</button>
         </div>
       </div>
+      <p class="demo-disclaimer">Демонстрационные компании, названия и цены условные. Ответы в демо не являются предложением реальной организации.</p>
     </section>
 
     <section class="block">
@@ -337,6 +483,20 @@ HTML_PAGE = """<!DOCTYPE html>
       </div>
     </section>
 
+    <section class="block" id="features">
+      <div class="sec-head">
+        <div class="section-kicker">ПАНЕЛЬ УПРАВЛЕНИЯ</div>
+        <h2>Не просто чат. Рабочий инструмент для обращений.</h2>
+        <p>Функции, которые уже предусмотрены в текущей версии AI-Assist. Состав интеграции уточняется для каждого сайта.</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card"><div class="feature-icon">✦</div><h3>Ответы по материалам компании</h3><p>Отдельная инструкция, приветствие и оформление для каждой компании. Неподтверждённые цены и условия нужно проверять до запуска.</p><span class="feature-tag">Настройка под компанию</span></article>
+        <article class="feature-card"><div class="feature-icon">↗</div><h3>Сбор и обработка заявок</h3><p>Обращения сохраняются в административной панели. Можно искать заявки, назначать статус, добавлять заметки и выгружать CSV.</p><span class="feature-tag">Встроенная CRM-панель</span></article>
+        <article class="feature-card"><div class="feature-icon">◫</div><h3>Контроль использования</h3><p>Счётчики сообщений, месячные лимиты и отдельные настройки для каждой компании помогают контролировать нагрузку.</p><span class="feature-tag">Лимиты и аналитика</span></article>
+        <article class="feature-card"><div class="feature-icon">◎</div><h3>Контроль установки</h3><p>Список разрешённых доменов и чек-лист подключения помогают проверять интеграцию до передачи её клиенту.</p><span class="feature-tag">Проверка внедрения</span></article>
+      </div>
+    </section>
+
     <section class="block" id="calc">
       <div class="sec-head">
         <h2>Сценарный калькулятор</h2>
@@ -368,7 +528,7 @@ HTML_PAGE = """<!DOCTYPE html>
     <section class="block" id="pricing">
       <div class="sec-head">
         <h2>Прозрачные тарифы</h2>
-        <p>Стоимость внедрения указана отдельно. Сроки, тестовый период, расходы на AI-провайдера и сопровождение согласуются до начала работ.</p>
+        <p>Текущие цены — на разовое внедрение и сопровождение. Доступ к платформе по подписке, лимиты AI и расходы на AI-провайдера согласуются отдельно. Автоматическая оплата и самостоятельное подключение через кабинет пока не реализованы.</p>
       </div>
       <div class="pricing-3">
         <div class="card">
@@ -442,10 +602,13 @@ HTML_PAGE = """<!DOCTYPE html>
         </div>
         <div class="inline-form">
           <input id="f-website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px" placeholder="Оставьте поле пустым" />
-          <input id="f-name" maxlength="100" placeholder="Ваше имя или название компании" />
-          <input id="f-phone" maxlength="100" placeholder="Телефон или @telegram для связи" />
-          <button id="inline-submit" onclick="submitInlineLead()">Получить тестового бота</button>
-          <div id="inline-status">Заявка отправлена! Свяжемся с вами в ближайшее время.</div>
+          <label class="sr-only" for="f-name">Ваше имя или название компании</label>
+          <input id="f-name" maxlength="100" autocomplete="name" placeholder="Ваше имя или название компании" />
+          <label class="sr-only" for="f-phone">Телефон или Telegram для связи</label>
+          <input id="f-phone" maxlength="100" autocomplete="tel" placeholder="Телефон или @telegram для связи" />
+          <button id="inline-submit" type="button" onclick="submitInlineLead()">Запросить демонстрацию</button>
+          <p class="form-note">Оставьте только контакт для ответа на ваш запрос. Не отправляйте пароли, документы или чувствительные сведения.</p>
+          <div id="inline-status" role="status" aria-live="polite">Заявка отправлена! Свяжемся с вами.</div>
         </div>
       </div>
     </section>
@@ -459,10 +622,10 @@ HTML_PAGE = """<!DOCTYPE html>
   <button id="ai-launcher" onclick="toggleWidget()">💬 Консультант</button>
   <div id="ai-chat-box">
     <div class="chat-head">
-      <div><span>AI-консультант студии</span><small>Онлайн • Ответ за 3 сек</small></div>
+      <div><span>Демо-консультант AI-Assist</span><small>Пример диалога на сайте платформы</small></div>
       <button class="close-btn" onclick="toggleWidget()">×</button>
     </div>
-    <div class="chat-msgs" id="w-messages">
+    <div class="chat-msgs" id="w-messages" role="log" aria-live="polite" aria-relevant="additions">
       <div class="d-msg bot">Здравствуйте! Спросите про тарифы, сроки или оставьте заявку на бесплатный тест под ваш сайт.</div>
     </div>
     <div class="demo-prompts">
@@ -471,8 +634,10 @@ HTML_PAGE = """<!DOCTYPE html>
     </div>
     <div class="lead-box" id="w-lead">
       <input id="w-website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px" placeholder="Оставьте поле пустым" />
-      <input id="w-name" maxlength="100" placeholder="Ваше имя" />
-      <input id="w-phone" maxlength="100" placeholder="Телефон или @telegram" />
+      <label class="sr-only" for="w-name">Ваше имя</label>
+      <input id="w-name" maxlength="100" autocomplete="name" placeholder="Ваше имя" />
+      <label class="sr-only" for="w-phone">Телефон или Telegram</label>
+      <input id="w-phone" maxlength="100" autocomplete="tel" placeholder="Телефон или @telegram" />
       <button id="widget-lead-submit" onclick="submitWidgetLead()">Отправить заявку</button>
       <div id="w-lead-status" role="status" style="font-size:12px;color:#047857"></div>
     </div>
@@ -491,6 +656,10 @@ HTML_PAGE = """<!DOCTYPE html>
     const landingSessionId = makeTrackingId();
     const heroHistory = [];
     const widgetHistory = [];
+    let widgetLeadSignature = '';
+    let widgetLeadRequestId = '';
+    let inlineLeadSignature = '';
+    let inlineLeadRequestId = '';
 
     const nicheIntro = {
       detailing: {
@@ -588,15 +757,16 @@ HTML_PAGE = """<!DOCTYPE html>
       }
     }
 
-    async function postLandingLead(name, phone, website) {
+    async function postLandingLead(name, phone, website, requestId) {
       const response = await fetch('/api/lead', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ name, phone, website, session_id: landingSessionId })
+        body: JSON.stringify({ name, phone, website, session_id: landingSessionId, request_id: requestId })
       });
       let data = {};
       try { data = await response.json(); } catch (_) {}
       if (!response.ok) throw new Error(data.error || 'Не удалось сохранить заявку.');
+      if (data.status !== 'ok') throw new Error(data.error || 'Сервер не подтвердил сохранение заявки.');
       return data;
     }
 
@@ -606,16 +776,23 @@ HTML_PAGE = """<!DOCTYPE html>
       const status = document.getElementById('w-lead-status');
       const button = document.getElementById('widget-lead-submit');
       if (!name || !phone) { status.textContent = 'Заполните имя и контакт.'; return; }
+      const signature = JSON.stringify([name, phone]);
+      if (signature !== widgetLeadSignature) {
+        widgetLeadSignature = signature;
+        widgetLeadRequestId = makeTrackingId();
+      }
       button.disabled = true;
       status.textContent = 'Отправляем заявку…';
       try {
-        await postLandingLead(name, phone, document.getElementById('w-website').value);
+        const result = await postLandingLead(name, phone, document.getElementById('w-website').value, widgetLeadRequestId);
+        widgetLeadSignature = '';
+        widgetLeadRequestId = '';
         document.getElementById('w-name').value = '';
         document.getElementById('w-phone').value = '';
         document.getElementById('w-website').value = '';
         status.textContent = '';
         toggleWidgetLead();
-        addMsgTo(document.getElementById('w-messages'), 'Спасибо, ' + name + '! Заявка сохранена — скоро свяжемся.', 'bot');
+        addMsgTo(document.getElementById('w-messages'), result.duplicate ? 'Эта заявка уже была принята ранее.' : 'Спасибо, ' + name + '! Заявка сохранена — скоро свяжемся.', 'bot');
       } catch (error) {
         status.textContent = error.message;
       } finally {
@@ -634,16 +811,23 @@ HTML_PAGE = """<!DOCTYPE html>
         status.style.display = 'block';
         return;
       }
+      const signature = JSON.stringify([name, phone]);
+      if (signature !== inlineLeadSignature) {
+        inlineLeadSignature = signature;
+        inlineLeadRequestId = makeTrackingId();
+      }
       button.disabled = true;
       status.textContent = 'Отправляем заявку…';
       status.style.color = '#667085';
       status.style.display = 'block';
       try {
-        await postLandingLead(name, phone, document.getElementById('f-website').value);
+        const result = await postLandingLead(name, phone, document.getElementById('f-website').value, inlineLeadRequestId);
+        inlineLeadSignature = '';
+        inlineLeadRequestId = '';
         document.getElementById('f-name').value = '';
         document.getElementById('f-phone').value = '';
         document.getElementById('f-website').value = '';
-        status.textContent = 'Заявка сохранена. Свяжемся с вами.';
+        status.textContent = result.duplicate ? 'Эта заявка уже была принята ранее.' : 'Заявка сохранена. Свяжемся с вами.';
         status.style.color = '#34d399';
       } catch (error) {
         status.textContent = error.message || 'Не удалось отправить заявку. Попробуйте позже.';
@@ -653,6 +837,46 @@ HTML_PAGE = """<!DOCTYPE html>
       }
     }
 
+    // Mobile navigation and lightweight 3D interaction; no third-party scripts.
+    const navToggle = document.getElementById('nav-toggle');
+    const navLinks = document.getElementById('nav-links');
+    if (navToggle && navLinks) {
+      navToggle.addEventListener('click', () => {
+        const isOpen = navToggle.getAttribute('aria-expanded') === 'true';
+        navToggle.setAttribute('aria-expanded', String(!isOpen));
+        navToggle.setAttribute('aria-label', isOpen ? 'Открыть меню' : 'Закрыть меню');
+        navLinks.classList.toggle('is-open', !isOpen);
+      });
+      navLinks.querySelectorAll('a').forEach(link => link.addEventListener('click', () => {
+        navToggle.setAttribute('aria-expanded', 'false');
+        navToggle.setAttribute('aria-label', 'Открыть меню');
+        navLinks.classList.remove('is-open');
+      }));
+      document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          navToggle.setAttribute('aria-expanded', 'false');
+          navToggle.setAttribute('aria-label', 'Открыть меню');
+          navLinks.classList.remove('is-open');
+        }
+      });
+    }
+    const demoPanel = document.querySelector('.demo-panel');
+    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const finePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+    if (demoPanel && !reducedMotion && finePointer) {
+      demoPanel.addEventListener('pointermove', event => {
+        const rect = demoPanel.getBoundingClientRect();
+        const x = (event.clientX - rect.left) / rect.width - 0.5;
+        const y = (event.clientY - rect.top) / rect.height - 0.5;
+        demoPanel.style.setProperty('--tilt-x', (y * -4).toFixed(2) + 'deg');
+        demoPanel.style.setProperty('--tilt-y', (x * 5).toFixed(2) + 'deg');
+      });
+      demoPanel.addEventListener('pointerleave', () => {
+        demoPanel.style.setProperty('--tilt-x', '0deg');
+        demoPanel.style.setProperty('--tilt-y', '0deg');
+      });
+    }
+
     function recalc() {
       const vis = Number(document.getElementById('r-visitors').value);
       const chk = Number(document.getElementById('r-check').value);
@@ -660,7 +884,7 @@ HTML_PAGE = """<!DOCTYPE html>
       document.getElementById('v-visitors').textContent = vis.toLocaleString('ru-RU');
       document.getElementById('v-check').textContent = chk + ' BYN';
       document.getElementById('v-conv').textContent = conv.toFixed(1) + '%';
-      const leads = Math.max(1, Math.round(vis * (conv / 100)));
+      const leads = Math.round(vis * (conv / 100));
       const money = leads * chk;
       document.getElementById('calc-money').textContent = '+' + money.toLocaleString('ru-RU') + ' BYN / мес';
       document.getElementById('calc-leads').textContent = `Условный сценарий: ${leads} потенциально возвращённых посетителей. Расчёт предполагает, что каждый из них оформит заказ; это не прогноз продаж и не гарантия окупаемости.`;
