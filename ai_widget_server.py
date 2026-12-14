@@ -656,6 +656,10 @@ HTML_PAGE = """<!DOCTYPE html>
     const landingSessionId = makeTrackingId();
     const heroHistory = [];
     const widgetHistory = [];
+    let widgetLeadSignature = '';
+    let widgetLeadRequestId = '';
+    let inlineLeadSignature = '';
+    let inlineLeadRequestId = '';
 
     const nicheIntro = {
       detailing: {
@@ -753,15 +757,16 @@ HTML_PAGE = """<!DOCTYPE html>
       }
     }
 
-    async function postLandingLead(name, phone, website) {
+    async function postLandingLead(name, phone, website, requestId) {
       const response = await fetch('/api/lead', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ name, phone, website, session_id: landingSessionId })
+        body: JSON.stringify({ name, phone, website, session_id: landingSessionId, request_id: requestId })
       });
       let data = {};
       try { data = await response.json(); } catch (_) {}
       if (!response.ok) throw new Error(data.error || 'Не удалось сохранить заявку.');
+      if (data.status !== 'ok') throw new Error(data.error || 'Сервер не подтвердил сохранение заявки.');
       return data;
     }
 
@@ -771,16 +776,23 @@ HTML_PAGE = """<!DOCTYPE html>
       const status = document.getElementById('w-lead-status');
       const button = document.getElementById('widget-lead-submit');
       if (!name || !phone) { status.textContent = 'Заполните имя и контакт.'; return; }
+      const signature = JSON.stringify([name, phone]);
+      if (signature !== widgetLeadSignature) {
+        widgetLeadSignature = signature;
+        widgetLeadRequestId = makeTrackingId();
+      }
       button.disabled = true;
       status.textContent = 'Отправляем заявку…';
       try {
-        await postLandingLead(name, phone, document.getElementById('w-website').value);
+        const result = await postLandingLead(name, phone, document.getElementById('w-website').value, widgetLeadRequestId);
+        widgetLeadSignature = '';
+        widgetLeadRequestId = '';
         document.getElementById('w-name').value = '';
         document.getElementById('w-phone').value = '';
         document.getElementById('w-website').value = '';
         status.textContent = '';
         toggleWidgetLead();
-        addMsgTo(document.getElementById('w-messages'), 'Спасибо, ' + name + '! Заявка сохранена — скоро свяжемся.', 'bot');
+        addMsgTo(document.getElementById('w-messages'), result.duplicate ? 'Эта заявка уже была принята ранее.' : 'Спасибо, ' + name + '! Заявка сохранена — скоро свяжемся.', 'bot');
       } catch (error) {
         status.textContent = error.message;
       } finally {
@@ -799,16 +811,23 @@ HTML_PAGE = """<!DOCTYPE html>
         status.style.display = 'block';
         return;
       }
+      const signature = JSON.stringify([name, phone]);
+      if (signature !== inlineLeadSignature) {
+        inlineLeadSignature = signature;
+        inlineLeadRequestId = makeTrackingId();
+      }
       button.disabled = true;
       status.textContent = 'Отправляем заявку…';
       status.style.color = '#667085';
       status.style.display = 'block';
       try {
-        await postLandingLead(name, phone, document.getElementById('f-website').value);
+        const result = await postLandingLead(name, phone, document.getElementById('f-website').value, inlineLeadRequestId);
+        inlineLeadSignature = '';
+        inlineLeadRequestId = '';
         document.getElementById('f-name').value = '';
         document.getElementById('f-phone').value = '';
         document.getElementById('f-website').value = '';
-        status.textContent = 'Заявка сохранена. Свяжемся с вами.';
+        status.textContent = result.duplicate ? 'Эта заявка уже была принята ранее.' : 'Заявка сохранена. Свяжемся с вами.';
         status.style.color = '#34d399';
       } catch (error) {
         status.textContent = error.message || 'Не удалось отправить заявку. Попробуйте позже.';
