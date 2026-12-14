@@ -9,12 +9,13 @@ import json
 import os
 import re
 import secrets
-from rate_limit import persistent_rate_limit_allows, persistent_rate_limit_reset
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import urlparse
+
+from rate_limit import persistent_rate_limit_allows, persistent_rate_limit_reset
 
 BASE_DIR = Path(__file__).resolve().parent
 ADMIN_HTML = BASE_DIR / "admin.html"
